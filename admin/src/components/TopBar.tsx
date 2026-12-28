@@ -1,13 +1,28 @@
 import React from 'react';
+import {
+  ArrowLeft,
+  Download,
+  Laptop,
+  Monitor,
+  Play,
+  Redo2,
+  Save,
+  Smartphone,
+  Square,
+  Tablet,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { getBootConfig } from '../api/client';
 import { useEditorStore } from '../store/useEditorStore';
 import type { Breakpoint, LayoutMode } from '../types/slider';
 
-const BREAKPOINTS: { id: Breakpoint; label: string }[] = [
-  { id: 'desktop', label: 'Desktop' },
-  { id: 'laptop', label: 'Laptop' },
-  { id: 'tablet', label: 'Tablet' },
-  { id: 'mobile', label: 'Mobile' },
+const BREAKPOINTS: { id: Breakpoint; label: string; icon: React.ReactNode }[] = [
+  { id: 'desktop', label: 'Desktop', icon: <Monitor size={14} /> },
+  { id: 'laptop', label: 'Laptop', icon: <Laptop size={14} /> },
+  { id: 'tablet', label: 'Tablet', icon: <Tablet size={14} /> },
+  { id: 'mobile', label: 'Mobile', icon: <Smartphone size={14} /> },
 ];
 
 const LAYOUT_MODES: { id: LayoutMode; label: string }[] = [
@@ -17,19 +32,22 @@ const LAYOUT_MODES: { id: LayoutMode; label: string }[] = [
 ];
 
 /**
- * Barra superior PRO del Editor Visual:
- * Metadatos, selector rápido de tamaño (Auto / Full-Width / Full-Screen),
- * breakpoints responsive, Undo/Redo, Export JSON y Guardado.
+ * Barra superior Light Mode (ancho completo) del Editor Visual:
+ * Selector de Layout, Breakpoints, Zoom In/Out, Undo/Redo, Export JSON y Guardado.
  */
 export const TopBar: React.FC = () => {
   const slider = useEditorStore((s) => s.slider);
   const breakpoint = useEditorStore((s) => s.breakpoint);
+  const zoom = useEditorStore((s) => s.zoom);
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const isSaving = useEditorStore((s) => s.isSaving);
   const isDirty = useEditorStore((s) => s.isDirty);
   const canUndo = useEditorStore((s) => s.past.length > 0);
   const canRedo = useEditorStore((s) => s.future.length > 0);
   const setBreakpoint = useEditorStore((s) => s.setBreakpoint);
+  const zoomIn = useEditorStore((s) => s.zoomIn);
+  const zoomOut = useEditorStore((s) => s.zoomOut);
+  const resetZoom = useEditorStore((s) => s.resetZoom);
   const togglePlay = useEditorStore((s) => s.togglePlay);
   const saveAll = useEditorStore((s) => s.saveAll);
   const undo = useEditorStore((s) => s.undo);
@@ -47,7 +65,7 @@ export const TopBar: React.FC = () => {
     <header className="srwp-ed-topbar">
       <div className="srwp-ed-topbar-left">
         <a href={dashboardUrl} className="srwp-ed-btn srwp-ed-btn-ghost">
-          ← Dashboard
+          <ArrowLeft size={14} /> Dashboard
         </a>
         <input
           type="text"
@@ -76,16 +94,30 @@ export const TopBar: React.FC = () => {
             key={bp.id}
             type="button"
             role="tab"
+            title={bp.label}
             aria-selected={breakpoint === bp.id}
             className={`srwp-ed-bp-btn ${breakpoint === bp.id ? 'is-active' : ''}`}
             onClick={() => setBreakpoint(bp.id)}
           >
-            {bp.label}
+            {bp.icon}
+            <span>{bp.label}</span>
           </button>
         ))}
         <span className="srwp-ed-dims">
           {dims.width}×{dims.height}
         </span>
+
+        <div className="srwp-ed-zoom-group" title="Zoom del lienzo (también Ctrl + Rueda)">
+          <button type="button" className="srwp-ed-zoom-btn" onClick={zoomOut} title="Zoom Out (Ctrl -)">
+            <ZoomOut size={14} />
+          </button>
+          <button type="button" className="srwp-ed-zoom-label" onClick={resetZoom} title="Restablecer a 100%">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" className="srwp-ed-zoom-btn" onClick={zoomIn} title="Zoom In (Ctrl +)">
+            <ZoomIn size={14} />
+          </button>
+        </div>
       </div>
 
       <div className="srwp-ed-topbar-right">
@@ -96,7 +128,7 @@ export const TopBar: React.FC = () => {
           onClick={undo}
           title="Deshacer (Ctrl+Z)"
         >
-          ↶
+          <Undo2 size={14} />
         </button>
         <button
           type="button"
@@ -105,7 +137,7 @@ export const TopBar: React.FC = () => {
           onClick={redo}
           title="Rehacer (Ctrl+Y)"
         >
-          ↷
+          <Redo2 size={14} />
         </button>
         <button
           type="button"
@@ -113,10 +145,11 @@ export const TopBar: React.FC = () => {
           onClick={exportSliderJson}
           title="Exportar slider a JSON"
         >
-          ↓ JSON
+          <Download size={14} /> JSON
         </button>
         <button type="button" className="srwp-ed-btn srwp-ed-btn-secondary" onClick={togglePlay}>
-          {isPlaying ? '■ Stop' : '▶ Play'}
+          {isPlaying ? <Square size={13} /> : <Play size={13} />}
+          {isPlaying ? 'Stop' : 'Play'}
         </button>
         <button
           type="button"
@@ -124,7 +157,8 @@ export const TopBar: React.FC = () => {
           disabled={isSaving}
           onClick={() => void saveAll()}
         >
-          {isSaving ? 'Guardando...' : isDirty ? 'Guardar ●' : 'Guardado ✓'}
+          <Save size={14} />
+          {isSaving ? 'Guardando...' : isDirty ? 'Guardar' : 'Guardado'}
         </button>
       </div>
     </header>

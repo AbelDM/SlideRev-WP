@@ -21,6 +21,7 @@ interface EditorState {
   activeSlideId: number | null;
   selectedLayerId: string | null;
   breakpoint: Breakpoint;
+  zoom: number;
   playheadMs: number;
   isPlaying: boolean;
   isLoading: boolean;
@@ -38,8 +39,12 @@ interface EditorState {
   undo: () => void;
   redo: () => void;
 
-  // Metadatos y Módulo General
+  // Metadatos, Zoom y Módulo General
   setBreakpoint: (bp: Breakpoint) => void;
+  setZoom: (zoom: number) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetZoom: () => void;
   setActiveSlide: (slideId: number) => void;
   selectLayer: (layerId: string | null) => void;
   updateSliderMeta: (patch: Partial<Pick<Slider, 'title' | 'alias' | 'status'>>) => void;
@@ -180,6 +185,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   activeSlideId: null,
   selectedLayerId: null,
   breakpoint: 'desktop',
+  zoom: 0.85,
   playheadMs: 0,
   isPlaying: false,
   isLoading: false,
@@ -286,6 +292,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }),
 
   setBreakpoint: (breakpoint) => set({ breakpoint }),
+  setZoom: (zoom) => set({ zoom: Math.max(0.25, Math.min(2, Math.round(zoom * 100) / 100)) }),
+  zoomIn: () => set((s) => ({ zoom: Math.min(2, Math.round((s.zoom + 0.1) * 100) / 100) })),
+  zoomOut: () => set((s) => ({ zoom: Math.max(0.25, Math.round((s.zoom - 0.1) * 100) / 100) })),
+  resetZoom: () => set({ zoom: 1 }),
 
   setActiveSlide: (slideId) => {
     const slide = get().slider?.slides.find((s) => s.id === slideId);

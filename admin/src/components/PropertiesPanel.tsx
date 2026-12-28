@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { ICON_CATALOG, MOTION_PRESETS, SCENE_TEMPLATES } from '../data/presets';
+import React, { useMemo, useState } from 'react';
+import { LUCIDE_ICON_CATALOG } from '../data/lucideIcons';
+import { MOTION_PRESETS, SCENE_TEMPLATES } from '../data/presets';
 import { useEditorStore } from '../store/useEditorStore';
 import type { LayoutMode, LayerActionType, ModuleType } from '../types/slider';
 
@@ -15,6 +16,18 @@ type InspectorTab = 'module' | 'layer' | 'style' | 'animation' | 'slide';
  */
 export const PropertiesPanel: React.FC = () => {
   const [tab, setTab] = useState<InspectorTab>('module');
+  const [iconQuery, setIconQuery] = useState('');
+
+  const filteredIcons = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase();
+    if (!q) return LUCIDE_ICON_CATALOG;
+    return LUCIDE_ICON_CATALOG.filter(
+      (ic) =>
+        ic.id.includes(q) ||
+        ic.label.toLowerCase().includes(q) ||
+        ic.tags.toLowerCase().includes(q)
+    );
+  }, [iconQuery]);
 
   const slider = useEditorStore((s) => s.slider);
   const activeSlideId = useEditorStore((s) => s.activeSlideId);
@@ -615,10 +628,18 @@ export const PropertiesPanel: React.FC = () => {
                   </label>
                 )}
 
-                <div className="srwp-ed-group-title">Ícono SVG del Botón</div>
+                <div className="srwp-ed-group-title">Íconos Open Source (Lucide — {LUCIDE_ICON_CATALOG.length - 1})</div>
+                <input
+                  type="search"
+                  className="srwp-ed-icon-search"
+                  placeholder="Buscar ícono (ej: flecha, tienda, play, whatsapp...)"
+                  value={iconQuery}
+                  onChange={(e) => setIconQuery(e.target.value)}
+                />
                 <div className="srwp-ed-icon-grid">
-                  {ICON_CATALOG.map((ic) => {
+                  {filteredIcons.map((ic) => {
                     const selected = (layer.icon?.name ?? 'none') === ic.id;
+                    const IconComp = ic.component;
                     return (
                       <button
                         key={ic.id}
@@ -636,16 +657,7 @@ export const PropertiesPanel: React.FC = () => {
                           })
                         }
                       >
-                        {ic.svg ? (
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="16"
-                            height="16"
-                            dangerouslySetInnerHTML={{ __html: ic.svg }}
-                          />
-                        ) : (
-                          <span style={{ fontSize: 10 }}>∅</span>
-                        )}
+                        {IconComp ? <IconComp size={16} strokeWidth={2} /> : <span style={{ fontSize: 11 }}>∅</span>}
                       </button>
                     );
                   })}

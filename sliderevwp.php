@@ -3,7 +3,7 @@
  * Plugin Name:       SlideRevWP
  * Plugin URI:        https://github.com/AbelDM/SlideRev-WP
  * Description:       Constructor visual profesional de sliders, carruseles, hero sections y animaciones dinámicas con motor Vanilla JS, editor React, soporte para Gutenberg y WPBakery Page Builder.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 6.4
  * Requires PHP:      8.2
  * Author:            Abel Daza
@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Constantes globales del plugin SlideRevWP.
  */
-define( 'SRWP_VERSION', '1.1.0' );
+define( 'SRWP_VERSION', '1.2.0' );
 define( 'SRWP_DB_VERSION', '1.0.0' );
 define( 'SRWP_MIN_PHP_VERSION', '8.2' );
 define( 'SRWP_MIN_WP_VERSION', '6.4' );

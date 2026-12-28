@@ -165,6 +165,15 @@ class Admin_Menu {
 
 		// Cargar el Editor Visual React SPA y la Biblioteca de Medios de WP solo en la pantalla del editor.
 		if ( str_contains( $hook_suffix, self::MENU_SLUG . '-editor' ) ) {
+			// Estilo ancho completo sin márgenes laterales de WP Admin para el Editor Visual.
+			wp_add_inline_style(
+				'srwp-admin-dashboard',
+				'body.sliderevwp_page_sliderevwp-editor #wpcontent { padding-left: 0 !important; }
+				 body.sliderevwp_page_sliderevwp-editor #wpbody-content { padding-bottom: 0 !important; }
+				 body.sliderevwp_page_sliderevwp-editor #wpfooter { display: none !important; }
+				 .srwp-editor-fullwrap { margin: 0 !important; padding: 0 !important; max-width: none !important; width: 100% !important; }'
+			);
+
 			wp_enqueue_media();
 
 			$editor_js_path  = SRWP_PLUGIN_DIR . 'admin/build/editor.js';
@@ -369,7 +378,7 @@ class Admin_Menu {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$slider_id = isset( $_GET['slider_id'] ) ? absint( $_GET['slider_id'] ) : 0;
 		?>
-		<div class="wrap srwp-wrap">
+		<div class="srwp-editor-fullwrap">
 			<div id="srwp-visual-editor-root"
 				data-slider-id="<?php echo esc_attr( (string) $slider_id ); ?>"
 				data-rest-url="<?php echo esc_url( rest_url( 'sliderevwp/v1' ) ); ?>"
