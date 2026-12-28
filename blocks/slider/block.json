@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "sliderevwp/slider",
+  "version": "1.0.0",
+  "title": "SlideRevWP Slider",
+  "category": "media",
+  "icon": "slides",
+  "description": "Inserta un slider, carrusel o hero section creado con SlideRevWP.",
+  "keywords": ["slider", "carousel", "hero", "sliderevwp"],
+  "textdomain": "sliderevwp",
+  "supports": {
+    "html": false,
+    "align": ["wide", "full"]
+  },
+  "attributes": {
+    "alias": {
+      "type": "string",
+      "default": ""
+    },
+    "offset": {
+      "type": "string",
+      "default": ""
+    }
+  }
+}
