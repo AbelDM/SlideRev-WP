@@ -1,10 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { ICON_CATALOG } from '../data/presets';
 import { useEditorStore } from '../store/useEditorStore';
 import type { SlideLayer } from '../types/slider';
 
-/**
- * Calcula un estilo de previsualización animado según el playheadMs actual.
- */
 function getPlaybackStyle(layer: SlideLayer, playheadMs: number, isPlaying: boolean): React.CSSProperties {
   if (!isPlaying && playheadMs === 0) {
     return {};
@@ -20,6 +18,9 @@ function getPlaybackStyle(layer: SlideLayer, playheadMs: number, isPlaying: bool
 
   const animType = layer.animations.in.type;
   let transform = 'none';
+  let filter: string | undefined;
+  let clipPath: string | undefined;
+
   if (animType === 'fadeUp') {
     transform = `translateY(${(1 - progress) * 28}px)`;
   } else if (animType === 'fadeDown') {
@@ -28,18 +29,43 @@ function getPlaybackStyle(layer: SlideLayer, playheadMs: number, isPlaying: bool
     transform = `translateX(${(1 - progress) * 40}px)`;
   } else if (animType === 'slideRight') {
     transform = `translateX(${-(1 - progress) * 40}px)`;
-  } else if (animType === 'zoomIn') {
-    transform = `scale(${0.85 + progress * 0.15})`;
+  } else if (animType === 'zoomIn' || animType === 'elasticPop') {
+    transform = `scale(${0.82 + progress * 0.18})`;
+  } else if (animType === 'blurIn') {
+    filter = `blur(${(1 - progress) * 10}px)`;
+    transform = `scale(${1.04 - progress * 0.04})`;
+  } else if (animType === 'clipReveal') {
+    clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
+  } else if (animType === 'flip3d') {
+    transform = `perspective(900px) rotateX(${(1 - progress) * 65}deg)`;
+  } else if (animType === 'skewSlide') {
+    transform = `translateX(${(1 - progress) * 44}px) skewX(${(1 - progress) * -10}deg)`;
   }
 
-  return {
-    opacity: progress,
-    transform,
-  };
+  return { opacity: progress, transform, filter, clipPath };
+}
+
+function renderLayerIcon(layer: SlideLayer): React.ReactNode {
+  const iconName = layer.icon?.name;
+  if (!iconName || iconName === 'none') return null;
+  const item = ICON_CATALOG.find((i) => i.id === iconName);
+  if (!item || !item.svg) return null;
+
+  const size = layer.icon?.size ?? 18;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      style={{ flexShrink: 0 }}
+      dangerouslySetInnerHTML={{ __html: item.svg }}
+    />
+  );
 }
 
 /**
- * Lienzo interactivo responsive con arrastre directo de capas y vista previa en vivo.
+ * Lienzo interactivo PRO con soporte de íconos SVG en botones, atajos de teclado
+ * (Ctrl+Z, Ctrl+Y, Delete, flechas) y previsualización animada en vivo.
  */
 export const CanvasStage: React.FC = () => {
   const slider = useEditorStore((s) => s.slider);
@@ -50,8 +76,65 @@ export const CanvasStage: React.FC = () => {
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const selectLayer = useEditorStore((s) => s.selectLayer);
   const updateLayerRect = useEditorStore((s) => s.updateLayerRect);
+  const deleteLayer = useEditorStore((s) => s.deleteLayer);
+  const undo = useEditorStore((s) => s.undo);
+  const redo = useEditorStore((s) => s.redo);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      const state = useEditorStore.getState();
+      if (!state.selectedLayerId || !state.slider) return;
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteLayer(state.selectedLayerId);
+        return;
+      }
+
+      const step = e.shiftKey ? 10 : 1;
+      const slide = state.slider.slides.find((s) => s.id === state.activeSlideId);
+      const layer = slide?.layers.find((l) => l.id === state.selectedLayerId);
+      if (!layer) return;
+      const rect = layer.position[state.breakpoint] ?? layer.position.desktop;
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updateLayerRect(layer.id, { x: rect.x - step });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updateLayerRect(layer.id, { x: rect.x + step });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        updateLayerRect(layer.id, { y: rect.y - step });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        updateLayerRect(layer.id, { y: rect.y + step });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo, deleteLayer, updateLayerRect]);
 
   if (!slider) return null;
   const activeSlide = slider.slides.find((s) => s.id === activeSlideId);
@@ -122,6 +205,10 @@ export const CanvasStage: React.FC = () => {
                 ...playbackStyle,
               };
 
+              const iconNode = renderLayerIcon(layer);
+              const iconPos = layer.icon?.position ?? 'right';
+              const iconGap = layer.icon?.gap ?? 8;
+
               return (
                 <div
                   key={layer.id}
@@ -137,26 +224,29 @@ export const CanvasStage: React.FC = () => {
                   )}
 
                   {layer.type === 'button' && (
-                    <div className="srwp-ed-layer-button" style={layer.styles}>
-                      {layer.content || 'Botón'}
+                    <div
+                      className="srwp-ed-layer-button"
+                      style={{ ...layer.styles, gap: `${iconGap}px` }}
+                    >
+                      {iconPos === 'left' && iconNode}
+                      {iconPos === 'only' ? iconNode : <span>{layer.content || 'Botón'}</span>}
+                      {iconPos === 'right' && iconNode}
                     </div>
                   )}
 
-                  {layer.type === 'image' && (
-                    layer.src ? (
+                  {layer.type === 'image' &&
+                    (layer.src ? (
                       <img src={layer.src} alt={layer.name} className="srwp-ed-layer-media" style={layer.styles} />
                     ) : (
                       <div className="srwp-ed-media-placeholder">Seleccionar imagen en Propiedades</div>
-                    )
-                  )}
+                    ))}
 
-                  {layer.type === 'video' && (
-                    layer.src ? (
+                  {layer.type === 'video' &&
+                    (layer.src ? (
                       <video src={layer.src} className="srwp-ed-layer-media" muted playsInline />
                     ) : (
                       <div className="srwp-ed-media-placeholder">Añadir URL de video MP4/WebM</div>
-                    )
-                  )}
+                    ))}
 
                   {layer.type === 'shape' && <div className="srwp-ed-layer-shape" style={layer.styles} />}
                 </div>

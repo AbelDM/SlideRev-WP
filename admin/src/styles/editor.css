@@ -455,3 +455,111 @@
   color: #64748b;
   margin: 0;
 }
+
+/* Controles PRO v1.1.0: Selector de Layout, Íconos SVG, Presets y Checkboxes */
+.srwp-ed-segmented {
+  display: inline-flex;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 2px;
+}
+
+.srwp-ed-seg-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srwp-ed-seg-btn.is-active {
+  background: #38bdf8;
+  color: #0f172a;
+}
+
+.srwp-ed-tabs-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.srwp-ed-group-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #38bdf8;
+  font-weight: 700;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.srwp-ed-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.srwp-ed-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.srwp-ed-icon-cell {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  border-radius: 6px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.srwp-ed-icon-cell:hover,
+.srwp-ed-icon-cell.is-selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+}
+
+.srwp-ed-presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.srwp-ed-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.srwp-ed-preset-card:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.srwp-ed-preset-card strong {
+  font-size: 12px;
+}
+
+.srwp-ed-preset-card span {
+  font-size: 10px;
+  color: #94a3b8;
+}

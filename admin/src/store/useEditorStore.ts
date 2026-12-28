@@ -1,9 +1,23 @@
 import { create } from 'zustand';
 import { sliderApi } from '../api/client';
-import type { Breakpoint, LayerRect, LayerType, Slide, SlideLayer, Slider } from '../types/slider';
+import { MOTION_PRESETS, SCENE_TEMPLATES } from '../data/presets';
+import type {
+  Breakpoint,
+  LayerRect,
+  LayerType,
+  Slide,
+  SlideLayer,
+  Slider,
+  SliderParams,
+  SliderSettings,
+} from '../types/slider';
+
+const MAX_HISTORY = 30;
 
 interface EditorState {
   slider: Slider | null;
+  past: Slider[];
+  future: Slider[];
   activeSlideId: number | null;
   selectedLayerId: string | null;
   breakpoint: Breakpoint;
@@ -14,29 +28,39 @@ interface EditorState {
   isDirty: boolean;
   toast: { type: 'success' | 'error'; message: string } | null;
 
-  // Acciones de carga y guardado
+  // Acciones de carga, guardado y exportación
   loadSlider: (sliderId: number) => Promise<void>;
   saveAll: () => Promise<void>;
+  exportSliderJson: () => void;
   clearToast: () => void;
 
-  // Metadatos y navegación
+  // Historial Undo / Redo
+  undo: () => void;
+  redo: () => void;
+
+  // Metadatos y Módulo General
   setBreakpoint: (bp: Breakpoint) => void;
   setActiveSlide: (slideId: number) => void;
   selectLayer: (layerId: string | null) => void;
   updateSliderMeta: (patch: Partial<Pick<Slider, 'title' | 'alias' | 'status'>>) => void;
+  updateSliderParams: (patch: Partial<SliderParams>) => void;
+  updateSliderSettings: (patch: Partial<SliderSettings>) => void;
 
-  // Operaciones sobre diapositivas
+  // Operaciones sobre diapositivas y plantillas
   addSlide: () => void;
   deleteSlide: (slideId: number) => void;
   updateActiveSlideParams: (patch: Partial<Slide['params']>) => void;
+  applySceneTemplate: (templateId: string) => void;
 
-  // Operaciones sobre capas
+  // Operaciones sobre capas y plantillas de movimiento
   addLayer: (type: LayerType) => void;
   updateLayer: (layerId: string, patch: Partial<SlideLayer>) => void;
   updateLayerRect: (layerId: string, rect: Partial<LayerRect>) => void;
   updateLayerStyle: (layerId: string, prop: string, value: string) => void;
   duplicateLayer: (layerId: string) => void;
   deleteLayer: (layerId: string) => void;
+  applyMotionPreset: (layerId: string, presetId: string) => void;
+  applyStaggerCascade: () => void;
 
   // Línea de tiempo
   setPlayheadMs: (ms: number) => void;
@@ -44,9 +68,18 @@ interface EditorState {
   stopPlayback: () => void;
 }
 
-/**
- * Crea una capa preconfigurada según su tipo.
- */
+function pushHistory(state: EditorState, nextSlider: Slider) {
+  const past = state.slider
+    ? [...state.past.slice(-(MAX_HISTORY - 1)), structuredClone(state.slider)]
+    : state.past;
+  return {
+    slider: nextSlider,
+    past,
+    future: [],
+    isDirty: true,
+  };
+}
+
 function buildDefaultLayer(type: LayerType, count: number): SlideLayer {
   const id = `layer-${type}-${Date.now().toString(36)}-${count}`;
   const baseRect: LayerRect = { x: 80 + count * 18, y: 90 + count * 18, w: 320, h: 64 };
@@ -56,6 +89,7 @@ function buildDefaultLayer(type: LayerType, count: number): SlideLayer {
     type,
     name: `${type.charAt(0).toUpperCase() + type.slice(1)} ${count + 1}`,
     content: '',
+    parallaxDepth: 0,
     visible: true,
     locked: false,
     zIndex: count + 1,
@@ -89,10 +123,20 @@ function buildDefaultLayer(type: LayerType, count: number): SlideLayer {
     case 'button':
       return {
         ...base,
-        content: 'Llamada a la Acción',
-        href: '#',
+        content: 'Explorar Ahora',
+        href: 'https://',
         target: '_self',
-        position: { desktop: { ...baseRect, w: 220, h: 52 } },
+        icon: { name: 'arrow-right', position: 'right', size: 18, gap: 8 },
+        action: { type: 'link' },
+        hover: {
+          enabled: true,
+          background: '#0ea5e9',
+          color: '#ffffff',
+          scale: 1.04,
+          translateY: -2,
+          shadow: '0 10px 24px rgba(56, 189, 248, 0.35)',
+        },
+        position: { desktop: { ...baseRect, w: 230, h: 54 } },
         styles: {
           fontSize: '15px',
           fontWeight: '600',
@@ -107,19 +151,14 @@ function buildDefaultLayer(type: LayerType, count: number): SlideLayer {
         ...base,
         src: '',
         position: { desktop: { ...baseRect, w: 360, h: 240 } },
-        styles: {
-          borderRadius: '12px',
-          objectFit: 'cover',
-        },
+        styles: { borderRadius: '12px', objectFit: 'cover' },
       };
     case 'video':
       return {
         ...base,
         src: '',
         position: { desktop: { ...baseRect, w: 480, h: 270 } },
-        styles: {
-          borderRadius: '12px',
-        },
+        styles: { borderRadius: '12px' },
       };
     case 'shape':
       return {
@@ -136,6 +175,8 @@ function buildDefaultLayer(type: LayerType, count: number): SlideLayer {
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   slider: null,
+  past: [],
+  future: [],
   activeSlideId: null,
   selectedLayerId: null,
   breakpoint: 'desktop',
@@ -166,6 +207,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const firstSlide = slider.slides[0] ?? null;
       set({
         slider,
+        past: [],
+        future: [],
         activeSlideId: firstSlide ? firstSlide.id : null,
         selectedLayerId: firstSlide?.layers[0]?.id ?? null,
         isLoading: false,
@@ -202,7 +245,45 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
+  exportSliderJson: () => {
+    const { slider } = get();
+    if (!slider) return;
+    const payload = JSON.stringify({ plugin: 'SlideRevWP', version: '1.1.0', slider }, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `sliderevwp-${slider.alias || slider.id}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    set({ toast: { type: 'success', message: 'Slider exportado en formato JSON.' } });
+  },
+
   clearToast: () => set({ toast: null }),
+
+  undo: () =>
+    set((state) => {
+      if (!state.slider || state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      return {
+        slider: previous,
+        past: state.past.slice(0, -1),
+        future: [structuredClone(state.slider), ...state.future].slice(0, MAX_HISTORY),
+        isDirty: true,
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      if (!state.slider || state.future.length === 0) return state;
+      const next = state.future[0];
+      return {
+        slider: next,
+        past: [...state.past, structuredClone(state.slider)].slice(-MAX_HISTORY),
+        future: state.future.slice(1),
+        isDirty: true,
+      };
+    }),
 
   setBreakpoint: (breakpoint) => set({ breakpoint }),
 
@@ -221,7 +302,25 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   updateSliderMeta: (patch) =>
     set((state) => {
       if (!state.slider) return state;
-      return { slider: { ...state.slider, ...patch }, isDirty: true };
+      return pushHistory(state, { ...state.slider, ...patch });
+    }),
+
+  updateSliderParams: (patch) =>
+    set((state) => {
+      if (!state.slider) return state;
+      return pushHistory(state, {
+        ...state.slider,
+        params: { ...state.slider.params, ...patch },
+      });
+    }),
+
+  updateSliderSettings: (patch) =>
+    set((state) => {
+      if (!state.slider) return state;
+      return pushHistory(state, {
+        ...state.slider,
+        settings: { ...state.slider.settings, ...patch },
+      });
     }),
 
   addSlide: () =>
@@ -251,10 +350,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       };
 
       return {
-        slider: { ...state.slider, slides: [...state.slider.slides, newSlide] },
+        ...pushHistory(state, { ...state.slider, slides: [...state.slider.slides, newSlide] }),
         activeSlideId: tempId,
         selectedLayerId: null,
-        isDirty: true,
       };
     }),
 
@@ -264,26 +362,48 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const remaining = state.slider.slides.filter((s) => s.id !== slideId);
       const nextActive = state.activeSlideId === slideId ? remaining[0].id : state.activeSlideId;
       return {
-        slider: { ...state.slider, slides: remaining },
+        ...pushHistory(state, { ...state.slider, slides: remaining }),
         activeSlideId: nextActive,
         selectedLayerId: null,
-        isDirty: true,
       };
     }),
 
   updateActiveSlideParams: (patch) =>
     set((state) => {
       if (!state.slider || state.activeSlideId === null) return state;
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((slide) =>
+          slide.id === state.activeSlideId ? { ...slide, params: { ...slide.params, ...patch } } : slide
+        ),
+      };
+      return pushHistory(state, nextSlider);
+    }),
+
+  applySceneTemplate: (templateId) =>
+    set((state) => {
+      if (!state.slider || state.activeSlideId === null) return state;
+      const tpl = SCENE_TEMPLATES.find((t) => t.id === templateId);
+      if (!tpl) return state;
+
+      const clonedLayers = structuredClone(tpl.layers).map((l, idx) => ({
+        ...l,
+        id: `${l.id}-${Date.now().toString(36)}-${idx}`,
+      }));
+
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((slide) =>
+          slide.id === state.activeSlideId
+            ? { ...slide, params: structuredClone(tpl.params), layers: clonedLayers }
+            : slide
+        ),
+      };
+
       return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((slide) =>
-            slide.id === state.activeSlideId
-              ? { ...slide, params: { ...slide.params, ...patch } }
-              : slide
-          ),
-        },
-        isDirty: true,
+        ...pushHistory(state, nextSlider),
+        selectedLayerId: clonedLayers[0]?.id ?? null,
+        toast: { type: 'success', message: `Plantilla "${tpl.label}" aplicada a la diapositiva.` },
       };
     }),
 
@@ -294,35 +414,31 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       if (!slide) return state;
 
       const newLayer = buildDefaultLayer(type, slide.layers.length);
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId ? { ...s, layers: [...s.layers, newLayer] } : s
+        ),
+      };
+
       return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((s) =>
-            s.id === state.activeSlideId ? { ...s, layers: [...s.layers, newLayer] } : s
-          ),
-        },
+        ...pushHistory(state, nextSlider),
         selectedLayerId: newLayer.id,
-        isDirty: true,
       };
     }),
 
   updateLayer: (layerId, patch) =>
     set((state) => {
       if (!state.slider || state.activeSlideId === null) return state;
-      return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((s) =>
-            s.id === state.activeSlideId
-              ? {
-                  ...s,
-                  layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
-                }
-              : s
-          ),
-        },
-        isDirty: true,
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId
+            ? { ...s, layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)) }
+            : s
+        ),
       };
+      return pushHistory(state, nextSlider);
     }),
 
   updateLayerRect: (layerId, rectPatch) =>
@@ -339,13 +455,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
                   layers: s.layers.map((l) => {
                     if (l.id !== layerId) return l;
                     const current = l.position[bp] ?? l.position.desktop;
-                    return {
-                      ...l,
-                      position: {
-                        ...l.position,
-                        [bp]: { ...current, ...rectPatch },
-                      },
-                    };
+                    return { ...l, position: { ...l.position, [bp]: { ...current, ...rectPatch } } };
                   }),
                 }
               : s
@@ -358,22 +468,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   updateLayerStyle: (layerId, prop, value) =>
     set((state) => {
       if (!state.slider || state.activeSlideId === null) return state;
-      return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((s) =>
-            s.id === state.activeSlideId
-              ? {
-                  ...s,
-                  layers: s.layers.map((l) =>
-                    l.id === layerId ? { ...l, styles: { ...l.styles, [prop]: value } } : l
-                  ),
-                }
-              : s
-          ),
-        },
-        isDirty: true,
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId
+            ? {
+                ...s,
+                layers: s.layers.map((l) =>
+                  l.id === layerId ? { ...l, styles: { ...l.styles, [prop]: value } } : l
+                ),
+              }
+            : s
+        ),
       };
+      return pushHistory(state, nextSlider);
     }),
 
   duplicateLayer: (layerId) =>
@@ -397,32 +505,84 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         },
       };
 
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId ? { ...s, layers: [...s.layers, clone] } : s
+        ),
+      };
+
       return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((s) =>
-            s.id === state.activeSlideId ? { ...s, layers: [...s.layers, clone] } : s
-          ),
-        },
+        ...pushHistory(state, nextSlider),
         selectedLayerId: clone.id,
-        isDirty: true,
       };
     }),
 
   deleteLayer: (layerId) =>
     set((state) => {
       if (!state.slider || state.activeSlideId === null) return state;
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId ? { ...s, layers: s.layers.filter((l) => l.id !== layerId) } : s
+        ),
+      };
       return {
-        slider: {
-          ...state.slider,
-          slides: state.slider.slides.map((s) =>
-            s.id === state.activeSlideId
-              ? { ...s, layers: s.layers.filter((l) => l.id !== layerId) }
-              : s
-          ),
-        },
+        ...pushHistory(state, nextSlider),
         selectedLayerId: state.selectedLayerId === layerId ? null : state.selectedLayerId,
-        isDirty: true,
+      };
+    }),
+
+  applyMotionPreset: (layerId, presetId) =>
+    set((state) => {
+      if (!state.slider || state.activeSlideId === null) return state;
+      const preset = MOTION_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return state;
+
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId
+            ? {
+                ...s,
+                layers: s.layers.map((l) =>
+                  l.id === layerId ? { ...l, animations: structuredClone(preset.animations) } : l
+                ),
+              }
+            : s
+        ),
+      };
+
+      return {
+        ...pushHistory(state, nextSlider),
+        toast: { type: 'success', message: `Preset "${preset.label}" aplicado.` },
+      };
+    }),
+
+  applyStaggerCascade: () =>
+    set((state) => {
+      if (!state.slider || state.activeSlideId === null) return state;
+      const nextSlider: Slider = {
+        ...state.slider,
+        slides: state.slider.slides.map((s) =>
+          s.id === state.activeSlideId
+            ? {
+                ...s,
+                layers: s.layers.map((l, idx) => ({
+                  ...l,
+                  animations: {
+                    ...l.animations,
+                    in: { ...l.animations.in, delay: 150 + idx * 200 },
+                  },
+                })),
+              }
+            : s
+        ),
+      };
+
+      return {
+        ...pushHistory(state, nextSlider),
+        toast: { type: 'success', message: 'Cascada cinematográfica aplicada a todas las capas.' },
       };
     }),
 

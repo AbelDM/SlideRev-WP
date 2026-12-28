@@ -1,7 +1,7 @@
 import React from 'react';
 import { getBootConfig } from '../api/client';
 import { useEditorStore } from '../store/useEditorStore';
-import type { Breakpoint } from '../types/slider';
+import type { Breakpoint, LayoutMode } from '../types/slider';
 
 const BREAKPOINTS: { id: Breakpoint; label: string }[] = [
   { id: 'desktop', label: 'Desktop' },
@@ -10,9 +10,16 @@ const BREAKPOINTS: { id: Breakpoint; label: string }[] = [
   { id: 'mobile', label: 'Mobile' },
 ];
 
+const LAYOUT_MODES: { id: LayoutMode; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'fullwidth', label: 'Full-Width' },
+  { id: 'fullscreen', label: 'Full-Screen' },
+];
+
 /**
- * Barra superior del Editor Visual: metadatos del slider, selector responsive,
- * control de previsualización y botón de guardado en REST API.
+ * Barra superior PRO del Editor Visual:
+ * Metadatos, selector rápido de tamaño (Auto / Full-Width / Full-Screen),
+ * breakpoints responsive, Undo/Redo, Export JSON y Guardado.
  */
 export const TopBar: React.FC = () => {
   const slider = useEditorStore((s) => s.slider);
@@ -20,10 +27,16 @@ export const TopBar: React.FC = () => {
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const isSaving = useEditorStore((s) => s.isSaving);
   const isDirty = useEditorStore((s) => s.isDirty);
+  const canUndo = useEditorStore((s) => s.past.length > 0);
+  const canRedo = useEditorStore((s) => s.future.length > 0);
   const setBreakpoint = useEditorStore((s) => s.setBreakpoint);
   const togglePlay = useEditorStore((s) => s.togglePlay);
   const saveAll = useEditorStore((s) => s.saveAll);
+  const undo = useEditorStore((s) => s.undo);
+  const redo = useEditorStore((s) => s.redo);
+  const exportSliderJson = useEditorStore((s) => s.exportSliderJson);
   const updateSliderMeta = useEditorStore((s) => s.updateSliderMeta);
+  const updateSliderParams = useEditorStore((s) => s.updateSliderParams);
 
   if (!slider) return null;
 
@@ -43,7 +56,18 @@ export const TopBar: React.FC = () => {
           onChange={(e) => updateSliderMeta({ title: e.target.value })}
           aria-label="Título del slider"
         />
-        <span className="srwp-ed-alias-pill">[sliderevwp alias=&quot;{slider.alias}&quot;]</span>
+        <div className="srwp-ed-segmented" title="Tamaño del módulo (Auto / Full-Width / Full-Screen)">
+          {LAYOUT_MODES.map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              className={`srwp-ed-seg-btn ${slider.params.layout === mode.id ? 'is-active' : ''}`}
+              onClick={() => updateSliderParams({ layout: mode.id })}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="srwp-ed-breakpoints" role="tablist" aria-label="Vista previa responsive">
@@ -60,13 +84,39 @@ export const TopBar: React.FC = () => {
           </button>
         ))}
         <span className="srwp-ed-dims">
-          {dims.width} × {dims.height}px
+          {dims.width}×{dims.height}
         </span>
       </div>
 
       <div className="srwp-ed-topbar-right">
+        <button
+          type="button"
+          className="srwp-ed-btn srwp-ed-btn-ghost"
+          disabled={!canUndo}
+          onClick={undo}
+          title="Deshacer (Ctrl+Z)"
+        >
+          ↶
+        </button>
+        <button
+          type="button"
+          className="srwp-ed-btn srwp-ed-btn-ghost"
+          disabled={!canRedo}
+          onClick={redo}
+          title="Rehacer (Ctrl+Y)"
+        >
+          ↷
+        </button>
+        <button
+          type="button"
+          className="srwp-ed-btn srwp-ed-btn-ghost"
+          onClick={exportSliderJson}
+          title="Exportar slider a JSON"
+        >
+          ↓ JSON
+        </button>
         <button type="button" className="srwp-ed-btn srwp-ed-btn-secondary" onClick={togglePlay}>
-          {isPlaying ? '■ Detener' : '▶ Previsualizar'}
+          {isPlaying ? '■ Stop' : '▶ Play'}
         </button>
         <button
           type="button"
@@ -74,7 +124,7 @@ export const TopBar: React.FC = () => {
           disabled={isSaving}
           onClick={() => void saveAll()}
         >
-          {isSaving ? 'Guardando...' : isDirty ? 'Guardar cambios ●' : 'Guardado ✓'}
+          {isSaving ? 'Guardando...' : isDirty ? 'Guardar ●' : 'Guardado ✓'}
         </button>
       </div>
     </header>

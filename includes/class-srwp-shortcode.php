@@ -1,6 +1,8 @@
 <?php
 /**
- * Motor de renderizado frontend: Shortcode `[sliderevwp]`, Bloque Gutenberg y carga condicional de assets.
+ * Motor de renderizado frontend PRO: Shortcode `[sliderevwp]`, Bloque Gutenberg,
+ * modos Auto / Full-Width / Full-Screen, botones con íconos y acciones, hover dinámico,
+ * Ken Burns, Parallax 3D y carga condicional de assets.
  *
  * @package SlideRevWP
  */
@@ -14,12 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Clase Shortcode encargada de renderizar sliders y encolar assets solo cuando se utilizan.
+ * Clase Shortcode encargada de renderizar sliders y encolar assets bajo demanda.
  */
 class Shortcode {
 
 	/**
-	 * Handle registrado para los estilos del motor frontend.
+	 * Handle registrado para los estilos/scripts del motor frontend.
 	 */
 	public const ASSET_HANDLE = 'sliderevwp-engine';
 
@@ -31,7 +33,7 @@ class Shortcode {
 	private Database $database;
 
 	/**
-	 * Contador incremental para generar IDs DOM únicos cuando hay múltiples sliders por página.
+	 * Contador incremental para generar IDs DOM únicos por instancia.
 	 *
 	 * @var int
 	 */
@@ -47,7 +49,7 @@ class Shortcode {
 	}
 
 	/**
-	 * Registra el shortcode, los assets (sin encolarlos aún) y el bloque nativo de Gutenberg.
+	 * Registra el shortcode, los assets (sin encolarlos) y el bloque nativo de Gutenberg.
 	 *
 	 * @return void
 	 */
@@ -58,8 +60,7 @@ class Shortcode {
 	}
 
 	/**
-	 * Registra el CSS y JS del motor frontend (Vanilla JS, sin jQuery).
-	 * No se encolan todavía; solo se encolan cuando `render_slider()` es invocado.
+	 * Registra CSS y JS del motor frontend (Vanilla JS, cero jQuery).
 	 *
 	 * @return void
 	 */
@@ -90,7 +91,7 @@ class Shortcode {
 	}
 
 	/**
-	 * Encola los assets del motor frontend bajo demanda.
+	 * Encola los assets del motor frontend solo cuando se renderiza un slider.
 	 *
 	 * @return void
 	 */
@@ -136,7 +137,7 @@ class Shortcode {
 	}
 
 	/**
-	 * Callback de renderizado dinámico del bloque de Gutenberg.
+	 * Renderizado dinámico del bloque de Gutenberg.
 	 *
 	 * @param array<string, mixed> $attributes Atributos del bloque.
 	 * @return string
@@ -176,7 +177,7 @@ class Shortcode {
 	 * Motor único de renderizado reutilizado por Shortcode, Gutenberg y WPBakery.
 	 *
 	 * @param array<string, mixed> $args Argumentos (`alias`, `id`, `offset`, `el_class`).
-	 * @return string HTML seguro listo para imprimir.
+	 * @return string
 	 */
 	public function render_slider( array $args ): string {
 		$alias = sanitize_title( (string) ( $args['alias'] ?? '' ) );
@@ -204,7 +205,7 @@ class Shortcode {
 			return '';
 		}
 
-		// Carga condicional: encolar CSS/JS solo ahora que sabemos que el slider existe.
+		// Carga condicional de CSS/JS.
 		$this->enqueue_frontend_assets();
 
 		++self::$instance_counter;
@@ -212,12 +213,20 @@ class Shortcode {
 
 		$params   = is_array( $slider['params'] ?? null ) ? $slider['params'] : Database::get_default_slider_params();
 		$settings = is_array( $slider['settings'] ?? null ) ? $slider['settings'] : Database::get_default_slider_settings();
+		$sizing   = is_array( $params['sizing'] ?? null ) ? $params['sizing'] : array();
+		$parallax = is_array( $params['parallax'] ?? null ) ? $params['parallax'] : array();
+		$nav      = is_array( $params['navigation'] ?? null ) ? $params['navigation'] : array();
 		$layout   = sanitize_html_class( (string) ( $params['layout'] ?? 'fullwidth' ) );
 		$desktop  = $params['breakpoints']['desktop'] ?? array( 'width' => 1240, 'height' => 640 );
+
+		$arrows_style  = sanitize_html_class( (string) ( $nav['arrowsStyle'] ?? 'glass' ) );
+		$bullets_style = sanitize_html_class( (string) ( $nav['bulletsStyle'] ?? 'pill' ) );
 
 		$extra_classes = array(
 			'srwp-slider',
 			'srwp-layout-' . $layout,
+			'srwp-arrows-' . $arrows_style,
+			'srwp-bullets-' . $bullets_style,
 		);
 
 		$raw_el_class = trim( (string) ( $args['el_class'] ?? '' ) );
@@ -235,6 +244,13 @@ class Shortcode {
 			'--srwp-base-h:' . absint( $desktop['height'] ?? 640 ) . 'px',
 		);
 
+		if ( ! empty( $sizing['minHeight'] ) ) {
+			$wrapper_styles[] = 'min-height:' . absint( $sizing['minHeight'] ) . 'px';
+		}
+		if ( ! empty( $sizing['maxHeight'] ) ) {
+			$wrapper_styles[] = 'max-height:' . absint( $sizing['maxHeight'] ) . 'px';
+		}
+
 		$offset = trim( (string) ( $args['offset'] ?? '' ) );
 		if ( '' !== $offset && preg_match( '/^-?\d+(\.\d+)?(px|rem|em|%|vh)?$/', $offset ) ) {
 			$margin_val       = is_numeric( $offset ) ? $offset . 'px' : $offset;
@@ -242,14 +258,27 @@ class Shortcode {
 		}
 
 		$client_config = array(
-			'uid'        => $uid,
-			'alias'      => (string) $slider['alias'],
-			'autoplay'   => (bool) ( $params['autoplay'] ?? true ),
-			'delay'      => absint( $params['delay'] ?? 6000 ),
-			'loop'       => (bool) ( $params['loop'] ?? true ),
-			'breakpoints'=> $params['breakpoints'] ?? array(),
-			'navigation' => $params['navigation'] ?? array(),
-			'settings'   => array(
+			'uid'         => $uid,
+			'alias'       => (string) $slider['alias'],
+			'layout'      => $layout,
+			'sizing'      => array(
+				'minHeight'        => absint( $sizing['minHeight'] ?? 0 ),
+				'maxHeight'        => absint( $sizing['maxHeight'] ?? 0 ),
+				'fullScreenOffset' => (string) ( $sizing['fullScreenOffset'] ?? '' ),
+				'offsetContainers' => (string) ( $sizing['offsetContainers'] ?? '' ),
+			),
+			'parallax'    => array(
+				'enabled'   => (bool) ( $parallax['enabled'] ?? false ),
+				'type'      => (string) ( $parallax['type'] ?? 'mouse' ),
+				'intensity' => absint( $parallax['intensity'] ?? 24 ),
+				'tilt3d'    => (bool) ( $parallax['tilt3d'] ?? false ),
+			),
+			'autoplay'    => (bool) ( $params['autoplay'] ?? true ),
+			'delay'       => absint( $params['delay'] ?? 6000 ),
+			'loop'        => (bool) ( $params['loop'] ?? true ),
+			'breakpoints' => $params['breakpoints'] ?? array(),
+			'navigation'  => $nav,
+			'settings'    => array(
 				'lazyLoad'      => (string) ( $settings['lazyLoad'] ?? 'smart' ),
 				'pauseOnHover'  => (bool) ( $settings['pauseOnHover'] ?? true ),
 				'respectMotion' => (bool) ( $settings['respectMotion'] ?? true ),
@@ -257,6 +286,7 @@ class Shortcode {
 		);
 
 		$config_json = wp_json_encode( $client_config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		$hover_css   = array();
 
 		ob_start();
 		?>
@@ -271,11 +301,11 @@ class Shortcode {
 		>
 			<div class="srwp-viewport">
 				<?php foreach ( $slides as $index => $slide ) : ?>
-					<?php echo $this->render_slide_html( $slide, $index ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php echo $this->render_slide_html( $slide, $index, $uid, $hover_css ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				<?php endforeach; ?>
 			</div>
 
-			<?php if ( count( $slides ) > 1 && ! empty( $params['navigation']['arrows'] ) ) : ?>
+			<?php if ( count( $slides ) > 1 && ! empty( $nav['arrows'] ) ) : ?>
 				<button type="button" class="srwp-nav-arrow srwp-nav-prev" aria-label="<?php esc_attr_e( 'Diapositiva anterior', 'sliderevwp' ); ?>">
 					<span aria-hidden="true">&#8249;</span>
 				</button>
@@ -284,7 +314,7 @@ class Shortcode {
 				</button>
 			<?php endif; ?>
 
-			<?php if ( count( $slides ) > 1 && ! empty( $params['navigation']['bullets'] ) ) : ?>
+			<?php if ( count( $slides ) > 1 && ! empty( $nav['bullets'] ) ) : ?>
 				<div class="srwp-bullets" role="tablist" aria-label="<?php esc_attr_e( 'Navegación de diapositivas', 'sliderevwp' ); ?>">
 					<?php foreach ( $slides as $index => $slide ) : ?>
 						<button
@@ -299,7 +329,7 @@ class Shortcode {
 				</div>
 			<?php endif; ?>
 
-			<?php if ( ! empty( $params['navigation']['progressBar'] ) && ! empty( $params['autoplay'] ) ) : ?>
+			<?php if ( ! empty( $nav['progressBar'] ) && ! empty( $params['autoplay'] ) ) : ?>
 				<div class="srwp-progress-track" aria-hidden="true">
 					<div class="srwp-progress-bar"></div>
 				</div>
@@ -307,8 +337,9 @@ class Shortcode {
 
 			<?php
 			$custom_css = trim( (string) ( $settings['customCss'] ?? '' ) );
-			if ( '' !== $custom_css ) {
-				printf( '<style>%s</style>', wp_strip_all_tags( $custom_css ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$inline_css = trim( implode( "\n", $hover_css ) . "\n" . $custom_css );
+			if ( '' !== $inline_css ) {
+				printf( '<style>%s</style>', wp_strip_all_tags( $inline_css ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 			?>
 		</section>
@@ -317,17 +348,20 @@ class Shortcode {
 	}
 
 	/**
-	 * Renderiza el HTML seguro de una diapositiva y sus capas.
+	 * Renderiza el HTML de una diapositiva con soporte de Ken Burns y capas.
 	 *
-	 * @param array<string, mixed> $slide Datos de la diapositiva.
-	 * @param int                  $index Índice de diapositiva.
+	 * @param array<string, mixed> $slide     Datos de la diapositiva.
+	 * @param int                  $index     Índice de diapositiva.
+	 * @param string               $uid       ID único del slider.
+	 * @param string[]             $hover_css Acumulador de reglas CSS `:hover` generadas.
 	 * @return string
 	 */
-	private function render_slide_html( array $slide, int $index ): string {
+	private function render_slide_html( array $slide, int $index, string $uid, array &$hover_css ): string {
 		$params     = is_array( $slide['params'] ?? null ) ? $slide['params'] : Database::get_default_slide_params();
 		$bg         = is_array( $params['background'] ?? null ) ? $params['background'] : array();
 		$transition = is_array( $params['transition'] ?? null ) ? $params['transition'] : array();
 		$layers     = is_array( $slide['layers'] ?? null ) ? $slide['layers'] : array();
+		$ken_burns  = is_array( $bg['kenBurns'] ?? null ) ? $bg['kenBurns'] : array();
 
 		$bg_styles = array();
 		$bg_type   = (string) ( $bg['type'] ?? 'gradient' );
@@ -336,7 +370,7 @@ class Shortcode {
 			$bg_styles[] = 'background-color:' . $bg['color'];
 		} elseif ( 'gradient' === $bg_type && ! empty( $bg['gradient'] ) ) {
 			$bg_styles[] = 'background-image:' . $bg['gradient'];
-		} elseif ( 'image' === $bg_type && ! empty( $bg['imageUrl'] ) ) {
+		} elseif ( 'image' === $bg_type && ! empty( $bg['imageUrl'] ) && empty( $ken_burns['enabled'] ) ) {
 			$bg_styles[] = 'background-image:url(' . esc_url( (string) $bg['imageUrl'] ) . ')';
 			$bg_styles[] = 'background-size:cover';
 			$bg_styles[] = 'background-position:center';
@@ -350,6 +384,7 @@ class Shortcode {
 					'duration' => absint( $transition['duration'] ?? 700 ),
 					'easing'   => (string) ( $transition['easing'] ?? 'cubic-bezier(0.22, 1, 0.36, 1)' ),
 				),
+				'kenBurns'   => ! empty( $ken_burns['enabled'] ) ? $ken_burns : null,
 			),
 			JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
 		);
@@ -363,6 +398,14 @@ class Shortcode {
 			data-srwp-slide="<?php echo esc_attr( is_string( $slide_meta ) ? $slide_meta : '{}' ); ?>"
 			aria-hidden="<?php echo 0 === $index ? 'false' : 'true'; ?>"
 		>
+			<?php if ( 'image' === $bg_type && ! empty( $bg['imageUrl'] ) && ! empty( $ken_burns['enabled'] ) ) : ?>
+				<div
+					class="srwp-bg-kenburns"
+					style="background-image:url('<?php echo esc_url( (string) $bg['imageUrl'] ); ?>');"
+					aria-hidden="true"
+				></div>
+			<?php endif; ?>
+
 			<?php if ( 'video' === $bg_type && ! empty( $bg['videoUrl'] ) ) : ?>
 				<video class="srwp-bg-video" src="<?php echo esc_url( (string) $bg['videoUrl'] ); ?>" autoplay muted loop playsinline></video>
 			<?php endif; ?>
@@ -377,7 +420,7 @@ class Shortcode {
 					if ( ! is_array( $layer ) || ( isset( $layer['visible'] ) && false === $layer['visible'] ) ) {
 						continue;
 					}
-					echo $this->render_layer_html( $layer, $layer_index ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					echo $this->render_layer_html( $layer, $layer_index, $uid, $index, $hover_css ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 					?>
 				<?php endforeach; ?>
 			</div>
@@ -387,25 +430,58 @@ class Shortcode {
 	}
 
 	/**
-	 * Renderiza una capa individual con sus datos de posición responsive y animaciones.
+	 * Renderiza una capa individual con soporte de íconos SVG, acciones, parallax y hover.
 	 *
-	 * @param array<string, mixed> $layer Datos de la capa.
-	 * @param int                  $index Índice de capa.
+	 * @param array<string, mixed> $layer       Datos de la capa.
+	 * @param int                  $layer_index Índice de capa.
+	 * @param string               $uid         ID único del slider.
+	 * @param int                  $slide_index Índice de diapositiva.
+	 * @param string[]             $hover_css   Acumulador de CSS hover.
 	 * @return string
 	 */
-	private function render_layer_html( array $layer, int $index ): string {
-		$type       = (string) ( $layer['type'] ?? 'text' );
-		$positions  = is_array( $layer['position'] ?? null ) ? $layer['position'] : array();
-		$desktop    = is_array( $positions['desktop'] ?? null ) ? $positions['desktop'] : array( 'x' => 40, 'y' => 40, 'w' => 260, 'h' => 60 );
-		$styles     = is_array( $layer['styles'] ?? null ) ? $layer['styles'] : array();
-		$animations = is_array( $layer['animations'] ?? null ) ? $layer['animations'] : array();
+	private function render_layer_html( array $layer, int $layer_index, string $uid, int $slide_index, array &$hover_css ): string {
+		$type           = (string) ( $layer['type'] ?? 'text' );
+		$positions      = is_array( $layer['position'] ?? null ) ? $layer['position'] : array();
+		$desktop        = is_array( $positions['desktop'] ?? null ) ? $positions['desktop'] : array( 'x' => 40, 'y' => 40, 'w' => 260, 'h' => 60 );
+		$styles         = is_array( $layer['styles'] ?? null ) ? $layer['styles'] : array();
+		$animations     = is_array( $layer['animations'] ?? null ) ? $layer['animations'] : array();
+		$icon           = is_array( $layer['icon'] ?? null ) ? $layer['icon'] : array();
+		$action         = is_array( $layer['action'] ?? null ) ? $layer['action'] : array();
+		$hover          = is_array( $layer['hover'] ?? null ) ? $layer['hover'] : array();
+		$parallax_depth = absint( $layer['parallaxDepth'] ?? 0 );
+		$layer_dom_id   = $uid . '-s' . $slide_index . '-l' . $layer_index;
+
+		// Generar regla CSS :hover dedicada si la capa tiene estado Hover habilitado.
+		if ( ! empty( $hover['enabled'] ) ) {
+			$h_rules = array();
+			if ( ! empty( $hover['background'] ) ) {
+				$h_rules[] = 'background:' . $this->clean_css_val( (string) $hover['background'] ) . ' !important';
+			}
+			if ( ! empty( $hover['color'] ) ) {
+				$h_rules[] = 'color:' . $this->clean_css_val( (string) $hover['color'] ) . ' !important';
+			}
+			if ( ! empty( $hover['borderColor'] ) ) {
+				$h_rules[] = 'border-color:' . $this->clean_css_val( (string) $hover['borderColor'] ) . ' !important';
+			}
+			if ( ! empty( $hover['shadow'] ) ) {
+				$h_rules[] = 'box-shadow:' . $this->clean_css_val( (string) $hover['shadow'] ) . ' !important';
+			}
+			$scale = (float) ( $hover['scale'] ?? 1 );
+			$ty    = (int) ( $hover['translateY'] ?? 0 );
+			if ( 1.0 !== $scale || 0 !== $ty ) {
+				$h_rules[] = sprintf( 'transform:translateY(%dpx) scale(%.2F)', $ty, $scale );
+			}
+			if ( ! empty( $h_rules ) ) {
+				$hover_css[] = sprintf( '#%s .srwp-layer-inner:hover{%s;}', $layer_dom_id, implode( ';', $h_rules ) );
+			}
+		}
 
 		$box_styles = array(
 			'left:' . (int) ( $desktop['x'] ?? 0 ) . 'px',
 			'top:' . (int) ( $desktop['y'] ?? 0 ) . 'px',
 			'width:' . max( 20, (int) ( $desktop['w'] ?? 240 ) ) . 'px',
 			'height:' . max( 20, (int) ( $desktop['h'] ?? 60 ) ) . 'px',
-			'z-index:' . absint( $layer['zIndex'] ?? ( $index + 1 ) ),
+			'z-index:' . absint( $layer['zIndex'] ?? ( $layer_index + 1 ) ),
 		);
 
 		$inner_styles = $this->compile_inline_styles( $styles );
@@ -415,28 +491,56 @@ class Shortcode {
 		ob_start();
 		?>
 		<div
+			id="<?php echo esc_attr( $layer_dom_id ); ?>"
 			class="srwp-layer srwp-layer-<?php echo esc_attr( sanitize_html_class( $type ) ); ?>"
 			style="<?php echo esc_attr( implode( ';', $box_styles ) ); ?>"
 			data-srwp-positions="<?php echo esc_attr( is_string( $pos_json ) ? $pos_json : '{}' ); ?>"
 			data-srwp-anim="<?php echo esc_attr( is_string( $anim_json ) ? $anim_json : '{}' ); ?>"
+			<?php if ( $parallax_depth > 0 ) : ?>
+				data-srwp-parallax-depth="<?php echo esc_attr( (string) $parallax_depth ); ?>"
+			<?php endif; ?>
 		>
 			<?php if ( 'text' === $type ) : ?>
 				<div class="srwp-layer-inner" style="<?php echo esc_attr( $inner_styles ); ?>">
 					<?php echo wp_kses_post( (string) ( $layer['content'] ?? '' ) ); ?>
 				</div>
 			<?php elseif ( 'button' === $type ) : ?>
+				<?php
+				$action_type  = (string) ( $action['type'] ?? 'link' );
+				$slide_target = absint( $action['slideTarget'] ?? 0 );
+				$icon_svg     = Icons::render( (string) ( $icon['name'] ?? 'none' ), absint( $icon['size'] ?? 18 ) );
+				$icon_pos     = (string) ( $icon['position'] ?? 'right' );
+				$icon_gap     = absint( $icon['gap'] ?? 8 );
+				$btn_style    = trim( $inner_styles . ';gap:' . $icon_gap . 'px' );
+				$href         = 'link' === $action_type ? esc_url( (string) ( $layer['href'] ?? '#' ) ) : '#';
+				$target       = '_blank' === ( $layer['target'] ?? '' ) ? '_blank' : '_self';
+				?>
 				<a
 					class="srwp-layer-inner srwp-layer-btn"
-					href="<?php echo esc_url( (string) ( $layer['href'] ?? '#' ) ); ?>"
-					target="<?php echo esc_attr( '_blank' === ( $layer['target'] ?? '' ) ? '_blank' : '_self' ); ?>"
-					<?php echo '_blank' === ( $layer['target'] ?? '' ) ? 'rel="noopener noreferrer"' : ''; ?>
-					style="<?php echo esc_attr( $inner_styles ); ?>"
+					href="<?php echo '' !== $href ? $href : '#'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>"
+					target="<?php echo esc_attr( $target ); ?>"
+					<?php echo '_blank' === $target ? 'rel="noopener noreferrer"' : ''; ?>
+					<?php if ( 'link' !== $action_type ) : ?>
+						data-srwp-action="<?php echo esc_attr( $action_type ); ?>"
+						data-srwp-slide-target="<?php echo esc_attr( (string) $slide_target ); ?>"
+					<?php endif; ?>
+					style="<?php echo esc_attr( $btn_style ); ?>"
 				>
-					<?php echo esc_html( (string) ( $layer['content'] ?? '' ) ); ?>
+					<?php if ( 'left' === $icon_pos && '' !== $icon_svg ) : ?>
+						<?php echo $icon_svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php endif; ?>
+					<?php if ( 'only' === $icon_pos && '' !== $icon_svg ) : ?>
+						<?php echo $icon_svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php else : ?>
+						<span><?php echo esc_html( (string) ( $layer['content'] ?? '' ) ); ?></span>
+					<?php endif; ?>
+					<?php if ( 'right' === $icon_pos && '' !== $icon_svg ) : ?>
+						<?php echo $icon_svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php endif; ?>
 				</a>
 			<?php elseif ( 'image' === $type && ! empty( $layer['src'] ) ) : ?>
 				<img
-					class="srwp-layer-media"
+					class="srwp-layer-media srwp-layer-inner"
 					src="<?php echo esc_url( (string) $layer['src'] ); ?>"
 					alt="<?php echo esc_attr( (string) ( $layer['name'] ?? '' ) ); ?>"
 					loading="lazy"
@@ -445,7 +549,7 @@ class Shortcode {
 				/>
 			<?php elseif ( 'video' === $type && ! empty( $layer['src'] ) ) : ?>
 				<video
-					class="srwp-layer-media"
+					class="srwp-layer-media srwp-layer-inner"
 					src="<?php echo esc_url( (string) $layer['src'] ); ?>"
 					autoplay
 					muted
@@ -462,7 +566,17 @@ class Shortcode {
 	}
 
 	/**
-	 * Convierte un mapa camelCase de estilos CSS a declaraciones CSS en línea seguras.
+	 * Limpia un valor CSS individual para prevenir inyección.
+	 *
+	 * @param string $value Valor CSS.
+	 * @return string
+	 */
+	private function clean_css_val( string $value ): string {
+		return str_replace( array( ';', '{', '}', '<', '>' ), '', trim( $value ) );
+	}
+
+	/**
+	 * Convierte un mapa camelCase de estilos CSS a declaraciones en línea seguras.
 	 *
 	 * @param array<string, mixed> $styles Mapa de propiedades CSS.
 	 * @return string
@@ -481,8 +595,7 @@ class Shortcode {
 				continue;
 			}
 
-			$clean_val = str_replace( array( ';', '{', '}', '<', '>' ), '', trim( (string) $value ) );
-			$rules[]   = $css_prop . ':' . $clean_val;
+			$rules[] = $css_prop . ':' . $this->clean_css_val( (string) $value );
 		}
 
 		return implode( ';', $rules );

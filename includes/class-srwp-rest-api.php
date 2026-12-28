@@ -202,6 +202,32 @@ class Rest_Api {
 				),
 			)
 		);
+
+		// Exportar slider completo en formato JSON portable.
+		register_rest_route(
+			self::API_NAMESPACE,
+			'/sliders/(?P<id>\d+)/export',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'export_slider' ),
+					'permission_callback' => array( $this, 'check_admin_permissions' ),
+				),
+			)
+		);
+
+		// Importar slider desde JSON portable.
+		register_rest_route(
+			self::API_NAMESPACE,
+			'/sliders/import',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'import_slider' ),
+					'permission_callback' => array( $this, 'check_admin_permissions' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -576,6 +602,83 @@ class Rest_Api {
 	}
 
 	/**
+	 * GET /sliders/{id}/export — Exporta un slider completo en JSON portable.
+	 *
+	 * @param WP_REST_Request $request Solicitud REST.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function export_slider( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$slider_id = absint( $request->get_param( 'id' ) );
+		$slider    = $this->database->get_slider_by_id( $slider_id, true );
+
+		if ( null === $slider ) {
+			return new WP_Error( 'srwp_not_found', __( 'Slider no encontrado.', 'sliderevwp' ), array( 'status' => 404 ) );
+		}
+
+		return new WP_REST_Response(
+			array(
+				'plugin'  => 'SlideRevWP',
+				'version' => SRWP_VERSION,
+				'slider'  => array(
+					'title'    => $slider['title'],
+					'alias'    => $slider['alias'],
+					'params'   => $slider['params'],
+					'settings' => $slider['settings'],
+					'slides'   => $slider['slides'],
+				),
+			),
+			200
+		);
+	}
+
+	/**
+	 * POST /sliders/import — Importa un slider desde JSON portable.
+	 *
+	 * @param WP_REST_Request $request Solicitud REST.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function import_slider( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$body = $request->get_json_params();
+		$data = is_array( $body['slider'] ?? null ) ? $body['slider'] : ( is_array( $body ) ? $body : array() );
+
+		if ( empty( $data['title'] ) ) {
+			return new WP_Error( 'srwp_invalid_import', __( 'El archivo JSON de importación no contiene un slider válido.', 'sliderevwp' ), array( 'status' => 400 ) );
+		}
+
+		$new_id = $this->database->create_slider(
+			array(
+				'title'    => sanitize_text_field( (string) $data['title'] ),
+				'alias'    => sanitize_title( (string) ( $data['alias'] ?? $data['title'] ) ),
+				'params'   => $this->sanitize_slider_params( $data['params'] ?? Database::get_default_slider_params() ),
+				'settings' => $this->sanitize_slider_settings( $data['settings'] ?? Database::get_default_slider_settings() ),
+				'status'   => 'publish',
+			)
+		);
+
+		if ( is_wp_error( $new_id ) ) {
+			return $new_id;
+		}
+
+		$slides = is_array( $data['slides'] ?? null ) ? $data['slides'] : array();
+		foreach ( $slides as $idx => $raw_slide ) {
+			if ( ! is_array( $raw_slide ) ) {
+				continue;
+			}
+			$this->database->save_slide(
+				$new_id,
+				array(
+					'slide_order'   => (int) $idx,
+					'params'        => $this->sanitize_slide_params( $raw_slide['params'] ?? array() ),
+					'layers'        => $this->sanitize_layers( $raw_slide['layers'] ?? array() ),
+					'static_styles' => wp_strip_all_tags( (string) ( $raw_slide['static_styles'] ?? '' ) ),
+				)
+			);
+		}
+
+		return new WP_REST_Response( $this->database->get_slider_by_id( $new_id, true ), 201 );
+	}
+
+	/**
 	 * Sanitiza los parámetros globales del slider.
 	 *
 	 * @param mixed $raw Datos crudos.
@@ -587,8 +690,11 @@ class Rest_Api {
 			return $defaults;
 		}
 
-		$allowed_types   = array( 'standard', 'carousel', 'hero' );
-		$allowed_layouts = array( 'auto', 'fullwidth', 'fullscreen' );
+		$allowed_types        = array( 'standard', 'carousel', 'hero' );
+		$allowed_layouts      = array( 'auto', 'fullwidth', 'fullscreen' );
+		$allowed_parallax     = array( 'off', 'mouse', 'scroll', 'mouse+scroll' );
+		$allowed_arrow_styles = array( 'glass', 'minimal', 'solid', 'neon' );
+		$allowed_bullet_style = array( 'pill', 'dots', 'line' );
 
 		$breakpoints = array();
 		foreach ( self::ALLOWED_BREAKPOINTS as $bp ) {
@@ -599,21 +705,39 @@ class Rest_Api {
 			);
 		}
 
-		$nav = is_array( $raw['navigation'] ?? null ) ? $raw['navigation'] : $defaults['navigation'];
+		$sizing   = is_array( $raw['sizing'] ?? null ) ? $raw['sizing'] : $defaults['sizing'];
+		$parallax = is_array( $raw['parallax'] ?? null ) ? $raw['parallax'] : $defaults['parallax'];
+		$nav      = is_array( $raw['navigation'] ?? null ) ? $raw['navigation'] : $defaults['navigation'];
 
 		return array(
 			'type'        => in_array( $raw['type'] ?? '', $allowed_types, true ) ? (string) $raw['type'] : $defaults['type'],
 			'layout'      => in_array( $raw['layout'] ?? '', $allowed_layouts, true ) ? (string) $raw['layout'] : $defaults['layout'],
+			'sizing'      => array(
+				'minHeight'        => max( 0, min( 2000, absint( $sizing['minHeight'] ?? 0 ) ) ),
+				'maxHeight'        => max( 0, min( 3000, absint( $sizing['maxHeight'] ?? 0 ) ) ),
+				'fullScreenOffset' => sanitize_text_field( (string) ( $sizing['fullScreenOffset'] ?? '' ) ),
+				'offsetContainers' => sanitize_text_field( (string) ( $sizing['offsetContainers'] ?? '' ) ),
+				'respectRatio'     => (bool) ( $sizing['respectRatio'] ?? true ),
+				'overflowHidden'   => (bool) ( $sizing['overflowHidden'] ?? true ),
+			),
 			'autoplay'    => (bool) ( $raw['autoplay'] ?? $defaults['autoplay'] ),
 			'delay'       => max( 1000, min( 60000, absint( $raw['delay'] ?? $defaults['delay'] ) ) ),
 			'loop'        => (bool) ( $raw['loop'] ?? $defaults['loop'] ),
+			'parallax'    => array(
+				'enabled'   => (bool) ( $parallax['enabled'] ?? false ),
+				'type'      => in_array( $parallax['type'] ?? '', $allowed_parallax, true ) ? (string) $parallax['type'] : 'mouse',
+				'intensity' => max( 0, min( 100, absint( $parallax['intensity'] ?? 24 ) ) ),
+				'tilt3d'    => (bool) ( $parallax['tilt3d'] ?? false ),
+			),
 			'breakpoints' => $breakpoints,
 			'navigation'  => array(
-				'arrows'      => (bool) ( $nav['arrows'] ?? true ),
-				'bullets'     => (bool) ( $nav['bullets'] ?? true ),
-				'progressBar' => (bool) ( $nav['progressBar'] ?? true ),
-				'touchSwipe'  => (bool) ( $nav['touchSwipe'] ?? true ),
-				'keyboard'    => (bool) ( $nav['keyboard'] ?? true ),
+				'arrows'       => (bool) ( $nav['arrows'] ?? true ),
+				'arrowsStyle'  => in_array( $nav['arrowsStyle'] ?? '', $allowed_arrow_styles, true ) ? (string) $nav['arrowsStyle'] : 'glass',
+				'bullets'      => (bool) ( $nav['bullets'] ?? true ),
+				'bulletsStyle' => in_array( $nav['bulletsStyle'] ?? '', $allowed_bullet_style, true ) ? (string) $nav['bulletsStyle'] : 'pill',
+				'progressBar'  => (bool) ( $nav['progressBar'] ?? true ),
+				'touchSwipe'   => (bool) ( $nav['touchSwipe'] ?? true ),
+				'keyboard'     => (bool) ( $nav['keyboard'] ?? true ),
 			),
 		);
 	}
@@ -674,6 +798,14 @@ class Rest_Api {
 				'imageUrl' => esc_url_raw( (string) ( $background['imageUrl'] ?? '' ) ),
 				'videoUrl' => esc_url_raw( (string) ( $background['videoUrl'] ?? '' ) ),
 				'overlay'  => sanitize_text_field( (string) ( $background['overlay'] ?? 'rgba(15, 23, 42, 0.25)' ) ),
+				'kenBurns' => array(
+					'enabled'    => (bool) ( $background['kenBurns']['enabled'] ?? false ),
+					'scaleStart' => max( 0.8, min( 2.0, (float) ( $background['kenBurns']['scaleStart'] ?? 1.0 ) ) ),
+					'scaleEnd'   => max( 0.8, min( 2.2, (float) ( $background['kenBurns']['scaleEnd'] ?? 1.14 ) ) ),
+					'panX'       => max( -200, min( 200, (int) ( $background['kenBurns']['panX'] ?? 20 ) ) ),
+					'panY'       => max( -200, min( 200, (int) ( $background['kenBurns']['panY'] ?? -10 ) ) ),
+					'duration'   => max( 2000, min( 30000, absint( $background['kenBurns']['duration'] ?? 8000 ) ) ),
+				),
 			),
 		);
 	}
@@ -738,20 +870,48 @@ class Rest_Api {
 			$out   = is_array( $anims['out'] ?? null ) ? $anims['out'] : array();
 			$loop  = is_array( $anims['loop'] ?? null ) ? $anims['loop'] : array();
 
+			// Sanitizar ícono, acción de clic, hover y parallax por capa.
+			$icon          = is_array( $layer['icon'] ?? null ) ? $layer['icon'] : array();
+			$action        = is_array( $layer['action'] ?? null ) ? $layer['action'] : array();
+			$hover         = is_array( $layer['hover'] ?? null ) ? $layer['hover'] : array();
+			$allowed_acts  = array( 'link', 'nextSlide', 'prevSlide', 'gotoSlide', 'scrollBelow', 'none' );
+			$allowed_ipos  = array( 'left', 'right', 'only' );
+
 			$clean[] = array(
-				'id'         => sanitize_key( (string) ( $layer['id'] ?? 'layer-' . ( $index + 1 ) ) ),
-				'type'       => $type,
-				'name'       => sanitize_text_field( (string) ( $layer['name'] ?? __( 'Capa', 'sliderevwp' ) ) ),
-				'content'    => wp_kses_post( (string) ( $layer['content'] ?? '' ) ),
-				'src'        => esc_url_raw( (string) ( $layer['src'] ?? '' ) ),
-				'href'       => esc_url_raw( (string) ( $layer['href'] ?? '' ) ),
-				'target'     => '_blank' === ( $layer['target'] ?? '' ) ? '_blank' : '_self',
-				'visible'    => (bool) ( $layer['visible'] ?? true ),
-				'locked'     => (bool) ( $layer['locked'] ?? false ),
-				'zIndex'     => absint( $layer['zIndex'] ?? ( $index + 1 ) ),
-				'position'   => $positions,
-				'styles'     => $styles,
-				'animations' => array(
+				'id'            => sanitize_key( (string) ( $layer['id'] ?? 'layer-' . ( $index + 1 ) ) ),
+				'type'          => $type,
+				'name'          => sanitize_text_field( (string) ( $layer['name'] ?? __( 'Capa', 'sliderevwp' ) ) ),
+				'content'       => wp_kses_post( (string) ( $layer['content'] ?? '' ) ),
+				'src'           => esc_url_raw( (string) ( $layer['src'] ?? '' ) ),
+				'href'          => esc_url_raw( (string) ( $layer['href'] ?? '' ) ),
+				'target'        => '_blank' === ( $layer['target'] ?? '' ) ? '_blank' : '_self',
+				'rel'           => sanitize_text_field( (string) ( $layer['rel'] ?? '' ) ),
+				'icon'          => array(
+					'name'     => sanitize_key( (string) ( $icon['name'] ?? 'none' ) ),
+					'position' => in_array( $icon['position'] ?? '', $allowed_ipos, true ) ? (string) $icon['position'] : 'right',
+					'size'     => max( 10, min( 64, absint( $icon['size'] ?? 18 ) ) ),
+					'gap'      => max( 0, min( 40, absint( $icon['gap'] ?? 8 ) ) ),
+				),
+				'action'        => array(
+					'type'        => in_array( $action['type'] ?? '', $allowed_acts, true ) ? (string) $action['type'] : 'link',
+					'slideTarget' => absint( $action['slideTarget'] ?? 0 ),
+				),
+				'hover'         => array(
+					'enabled'     => (bool) ( $hover['enabled'] ?? false ),
+					'background'  => sanitize_text_field( (string) ( $hover['background'] ?? '' ) ),
+					'color'       => sanitize_text_field( (string) ( $hover['color'] ?? '' ) ),
+					'borderColor' => sanitize_text_field( (string) ( $hover['borderColor'] ?? '' ) ),
+					'scale'       => max( 0.5, min( 1.5, (float) ( $hover['scale'] ?? 1.04 ) ) ),
+					'translateY'  => max( -40, min( 40, (int) ( $hover['translateY'] ?? -2 ) ) ),
+					'shadow'      => sanitize_text_field( (string) ( $hover['shadow'] ?? '' ) ),
+				),
+				'parallaxDepth' => max( 0, min( 10, absint( $layer['parallaxDepth'] ?? 0 ) ) ),
+				'visible'       => (bool) ( $layer['visible'] ?? true ),
+				'locked'        => (bool) ( $layer['locked'] ?? false ),
+				'zIndex'        => absint( $layer['zIndex'] ?? ( $index + 1 ) ),
+				'position'      => $positions,
+				'styles'        => $styles,
+				'animations'    => array(
 					'in'   => array(
 						'type'     => sanitize_key( (string) ( $in['type'] ?? 'fadeUp' ) ),
 						'delay'    => max( 0, min( 30000, absint( $in['delay'] ?? 200 ) ) ),

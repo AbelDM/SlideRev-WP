@@ -810,9 +810,23 @@ class Database {
 		return array(
 			'type'        => 'hero', // standard | carousel | hero.
 			'layout'      => 'fullwidth', // auto | fullwidth | fullscreen.
+			'sizing'      => array(
+				'minHeight'        => 0,
+				'maxHeight'        => 0,
+				'fullScreenOffset' => '', // Ej: "60px" o "10%".
+				'offsetContainers' => '', // Ej: "#masthead, .site-header".
+				'respectRatio'     => true,
+				'overflowHidden'   => true,
+			),
 			'autoplay'    => true,
 			'delay'       => 6000,
 			'loop'        => true,
+			'parallax'    => array(
+				'enabled'   => true,
+				'type'      => 'mouse', // off | mouse | scroll | mouse+scroll.
+				'intensity' => 24,
+				'tilt3d'    => false,
+			),
 			'breakpoints' => array(
 				'desktop' => array(
 					'width'  => 1240,
@@ -833,7 +847,9 @@ class Database {
 			),
 			'navigation'  => array(
 				'arrows'      => true,
+				'arrowsStyle' => 'glass', // glass | minimal | solid | neon.
 				'bullets'     => true,
+				'bulletsStyle'=> 'pill', // pill | dots | line.
 				'progressBar' => true,
 				'touchSwipe'  => true,
 				'keyboard'    => true,
@@ -877,6 +893,14 @@ class Database {
 				'imageUrl' => '',
 				'videoUrl' => '',
 				'overlay'  => 'rgba(15, 23, 42, 0.25)',
+				'kenBurns' => array(
+					'enabled'    => false,
+					'scaleStart' => 1.0,
+					'scaleEnd'   => 1.14,
+					'panX'       => 20,
+					'panY'       => -10,
+					'duration'   => 8000,
+				),
 			),
 		);
 	}

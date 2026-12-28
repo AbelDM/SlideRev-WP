@@ -1,7 +1,7 @@
 /**
- * SlideRevWP Frontend Timeline Engine (Vanilla JS + Web Animations API).
- * Sin dependencias de jQuery. Soporta múltiples sliders, breakpoints responsive,
- * animaciones de capas (entrada/salida/loop), gestos táctiles y teclado.
+ * SlideRevWP Frontend Engine v1.1.0 (Vanilla JS + Web Animations API).
+ * Soporta Auto/Full-Width/Full-Screen con Offset Containers, Plantillas de Movimiento PRO,
+ * Acciones de botones, Parallax 3D por mouse, Ken Burns, swipe táctil y teclado.
  */
 (function () {
   'use strict';
@@ -29,8 +29,25 @@
       { opacity: 1, transform: 'scale(1)' },
     ],
     blurIn: [
-      { opacity: 0, filter: 'blur(10px)', transform: 'scale(1.04)' },
+      { opacity: 0, filter: 'blur(12px)', transform: 'scale(1.05)' },
       { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
+    ],
+    clipReveal: [
+      { opacity: 0.2, clipPath: 'inset(0 100% 0 0)' },
+      { opacity: 1, clipPath: 'inset(0 0% 0 0)' },
+    ],
+    flip3d: [
+      { opacity: 0, transform: 'perspective(900px) rotateX(68deg) translate3d(0, 24px, 0)' },
+      { opacity: 1, transform: 'perspective(900px) rotateX(0deg) translate3d(0, 0, 0)' },
+    ],
+    skewSlide: [
+      { opacity: 0, transform: 'translate3d(52px, 0, 0) skewX(-12deg)' },
+      { opacity: 1, transform: 'translate3d(0, 0, 0) skewX(0deg)' },
+    ],
+    elasticPop: [
+      { opacity: 0, transform: 'scale(0.65)' },
+      { opacity: 1, transform: 'scale(1.06)', offset: 0.72 },
+      { opacity: 1, transform: 'scale(1)' },
     ],
   };
 
@@ -42,7 +59,7 @@
     ],
     pulse: [
       { transform: 'scale(1)' },
-      { transform: 'scale(1.04)' },
+      { transform: 'scale(1.045)' },
       { transform: 'scale(1)' },
     ],
     swing: [
@@ -50,6 +67,11 @@
       { transform: 'rotate(2.5deg)' },
       { transform: 'rotate(-2.5deg)' },
       { transform: 'rotate(0deg)' },
+    ],
+    glow: [
+      { filter: 'drop-shadow(0 0 0px rgba(56,189,248,0))' },
+      { filter: 'drop-shadow(0 0 18px rgba(56,189,248,0.65))' },
+      { filter: 'drop-shadow(0 0 0px rgba(56,189,248,0))' },
     ],
   };
 
@@ -65,6 +87,7 @@
       this.autoplayTimer = null;
       this.progressAnim = null;
       this.activeLayerAnims = [];
+      this.activeKenBurnsAnim = null;
       this.isHovered = false;
       this.isVisible = true;
       this.reducedMotion =
@@ -87,13 +110,46 @@
 
       this.setupResponsiveScale();
       this.bindControls();
+      this.bindLayerActions();
+      this.bindParallax();
       this.bindTouchSwipe();
       this.observeVisibility();
       this.activateSlide(0, true);
     }
 
+    computeFullScreenHeight() {
+      if (this.config.layout !== 'fullscreen') return;
+
+      let offsetPx = 0;
+      const containers = (this.config.sizing?.offsetContainers || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      containers.forEach((selector) => {
+        try {
+          const el = document.querySelector(selector);
+          if (el) offsetPx += el.getBoundingClientRect().height;
+        } catch {
+          // Ignorar selectores inválidos.
+        }
+      });
+
+      const extra = String(this.config.sizing?.fullScreenOffset || '').trim();
+      if (extra.endsWith('%')) {
+        offsetPx += (window.innerHeight * parseFloat(extra)) / 100;
+      } else if (extra) {
+        offsetPx += parseFloat(extra) || 0;
+      }
+
+      const targetH = Math.max(320, Math.round(window.innerHeight - offsetPx));
+      this.root.style.setProperty('--srwp-fs-height', `${targetH}px`);
+    }
+
     setupResponsiveScale() {
       const updateLayout = () => {
+        this.computeFullScreenHeight();
+
         const containerWidth = this.root.clientWidth || window.innerWidth;
         const bps = this.config.breakpoints || {};
 
@@ -113,7 +169,6 @@
         this.root.style.setProperty('--srwp-base-h', `${dims.height}px`);
         this.root.style.setProperty('--srwp-scale', String(scale));
 
-        // Aplicar posiciones responsive por capa según breakpoint activo.
         this.root.querySelectorAll('.srwp-layer').forEach((layerEl) => {
           const positions = this.parseJson(layerEl.dataset.srwpPositions, {});
           const rect = positions[activeBp] || positions.desktop;
@@ -130,9 +185,8 @@
       if (typeof ResizeObserver !== 'undefined') {
         const ro = new ResizeObserver(updateLayout);
         ro.observe(this.root);
-      } else {
-        window.addEventListener('resize', updateLayout, { passive: true });
       }
+      window.addEventListener('resize', updateLayout, { passive: true });
     }
 
     bindControls() {
@@ -145,9 +199,7 @@
       this.bullets.forEach((btn) => {
         btn.addEventListener('click', () => {
           const target = Number(btn.dataset.srwpGoto);
-          if (!Number.isNaN(target)) {
-            this.goTo(target);
-          }
+          if (!Number.isNaN(target)) this.goTo(target);
         });
       });
 
@@ -169,6 +221,77 @@
           if (e.key === 'ArrowLeft') this.goTo(this.currentIndex - 1);
         });
       }
+    }
+
+    bindLayerActions() {
+      this.root.querySelectorAll('[data-srwp-action]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          const action = el.dataset.srwpAction;
+          if (!action || action === 'link') return;
+          e.preventDefault();
+
+          if (action === 'nextSlide') {
+            this.goTo(this.currentIndex + 1);
+          } else if (action === 'prevSlide') {
+            this.goTo(this.currentIndex - 1);
+          } else if (action === 'gotoSlide') {
+            const idx = Number(el.dataset.srwpSlideTarget || 0);
+            this.goTo(idx);
+          } else if (action === 'scrollBelow') {
+            const rect = this.root.getBoundingClientRect();
+            window.scrollTo({
+              top: window.scrollY + rect.bottom,
+              behavior: this.reducedMotion ? 'auto' : 'smooth',
+            });
+          }
+        });
+      });
+    }
+
+    bindParallax() {
+      if (this.reducedMotion || !this.config.parallax?.enabled) return;
+
+      const intensity = Number(this.config.parallax.intensity || 24);
+      const tilt3d = Boolean(this.config.parallax.tilt3d);
+
+      this.root.addEventListener(
+        'pointermove',
+        (e) => {
+          const rect = this.root.getBoundingClientRect();
+          const nx = (e.clientX - rect.left) / rect.width - 0.5;
+          const ny = (e.clientY - rect.top) / rect.height - 0.5;
+
+          const activeSlide = this.slides[this.currentIndex];
+          if (!activeSlide) return;
+
+          if (tilt3d) {
+            const stage = activeSlide.querySelector('.srwp-stage');
+            const scale = getComputedStyle(this.root).getPropertyValue('--srwp-scale') || '1';
+            if (stage) {
+              stage.style.transform = `scale(${scale}) perspective(1200px) rotateY(${(nx * 6).toFixed(2)}deg) rotateX(${(-ny * 6).toFixed(2)}deg)`;
+            }
+          }
+
+          activeSlide.querySelectorAll('[data-srwp-parallax-depth]').forEach((layerEl) => {
+            const depth = Number(layerEl.dataset.srwpParallaxDepth || 0);
+            if (depth <= 0) return;
+            const moveX = (nx * intensity * (depth / 5)).toFixed(1);
+            const moveY = (ny * intensity * (depth / 5)).toFixed(1);
+            layerEl.style.translate = `${moveX}px ${moveY}px`;
+          });
+        },
+        { passive: true }
+      );
+
+      this.root.addEventListener('pointerleave', () => {
+        const activeSlide = this.slides[this.currentIndex];
+        if (!activeSlide) return;
+        const stage = activeSlide.querySelector('.srwp-stage');
+        if (stage && tilt3d) stage.style.transform = '';
+        activeSlide.querySelectorAll('[data-srwp-parallax-depth]').forEach((layerEl) => {
+          layerEl.style.translate = '0px 0px';
+        });
+      });
     }
 
     bindTouchSwipe() {
@@ -202,11 +325,8 @@
         (entries) => {
           entries.forEach((entry) => {
             this.isVisible = entry.isIntersecting;
-            if (this.isVisible) {
-              this.startAutoplay();
-            } else {
-              this.pauseAutoplay();
-            }
+            if (this.isVisible) this.startAutoplay();
+            else this.pauseAutoplay();
           });
         },
         { threshold: 0.2 }
@@ -217,13 +337,9 @@
     goTo(targetIndex) {
       if (this.slides.length <= 1) return;
       const total = this.slides.length;
-      let next = targetIndex;
-
-      if (this.config.loop) {
-        next = ((targetIndex % total) + total) % total;
-      } else {
-        next = Math.max(0, Math.min(total - 1, targetIndex));
-      }
+      const next = this.config.loop
+        ? ((targetIndex % total) + total) % total
+        : Math.max(0, Math.min(total - 1, targetIndex));
 
       if (next === this.currentIndex) return;
       this.activateSlide(next, false);
@@ -245,10 +361,7 @@
         prevSlide.classList.remove('is-active');
         prevSlide.classList.add('is-leaving');
         prevSlide.setAttribute('aria-hidden', 'true');
-
-        window.setTimeout(() => {
-          prevSlide.classList.remove('is-leaving');
-        }, transDur);
+        window.setTimeout(() => prevSlide.classList.remove('is-leaving'), transDur);
       }
 
       nextSlide.classList.add('is-active');
@@ -261,18 +374,44 @@
                 { opacity: 0, transform: 'scale(1.06)' },
                 { opacity: 1, transform: 'scale(1)' },
               ]
-            : transType === 'slide'
+            : transType === 'blur'
               ? [
-                  { opacity: 0.4, transform: 'translate3d(6%, 0, 0)' },
-                  { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                  { opacity: 0, filter: 'blur(12px)' },
+                  { opacity: 1, filter: 'blur(0px)' },
                 ]
-              : [{ opacity: 0 }, { opacity: 1 }];
+              : transType === 'slide'
+                ? [
+                    { opacity: 0.4, transform: 'translate3d(6%, 0, 0)' },
+                    { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                  ]
+                : [{ opacity: 0 }, { opacity: 1 }];
 
         nextSlide.animate(transFrames, {
           duration: transDur,
           easing: meta.transition?.easing || 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
         });
+      }
+
+      // Efecto Ken Burns en fondo de imagen si está habilitado.
+      if (this.activeKenBurnsAnim) {
+        this.activeKenBurnsAnim.cancel();
+        this.activeKenBurnsAnim = null;
+      }
+      const kbEl = nextSlide.querySelector('.srwp-bg-kenburns');
+      if (kbEl && meta.kenBurns && !this.reducedMotion && typeof kbEl.animate === 'function') {
+        const kb = meta.kenBurns;
+        this.activeKenBurnsAnim = kbEl.animate(
+          [
+            { transform: `scale(${kb.scaleStart || 1}) translate3d(0, 0, 0)` },
+            { transform: `scale(${kb.scaleEnd || 1.14}) translate3d(${kb.panX || 20}px, ${kb.panY || -10}px, 0)` },
+          ],
+          {
+            duration: Number(kb.duration) || 8000,
+            easing: 'ease-out',
+            fill: 'forwards',
+          }
+        );
       }
 
       this.currentIndex = nextIndex;
@@ -282,8 +421,7 @@
     }
 
     animateLayers(slideEl) {
-      const layers = slideEl.querySelectorAll('.srwp-layer');
-      layers.forEach((layerEl) => {
+      slideEl.querySelectorAll('.srwp-layer').forEach((layerEl) => {
         const anim = this.parseJson(layerEl.dataset.srwpAnim, {});
         const inCfg = anim.in || { type: 'fadeUp', delay: 200, duration: 600, easing: 'ease-out' };
         const loopCfg = anim.loop || { type: 'none' };
@@ -323,7 +461,7 @@
         try {
           anim.cancel();
         } catch {
-          // Ignorar animaciones ya finalizadas.
+          // Ignorar.
         }
       });
       this.activeLayerAnims = [];

@@ -1,9 +1,10 @@
-/* Motor de estilos frontend de SlideRevWP (Ligero, sin jQuery, Responsive) */
+/* Motor de estilos frontend PRO de SlideRevWP v1.1.0 (Auto / Full-Width / Full-Screen) */
 
 .srwp-slider {
   --srwp-base-w: 1240px;
   --srwp-base-h: 640px;
   --srwp-scale: 1;
+  --srwp-fs-height: 100dvh;
   position: relative;
   width: 100%;
   overflow: hidden;
@@ -12,19 +13,28 @@
   isolation: isolate;
 }
 
+/* Modo AUTO: centrado respetando el ancho máximo de diseño */
 .srwp-slider.srwp-layout-auto {
   max-width: var(--srwp-base-w);
   margin-left: auto;
   margin-right: auto;
 }
 
+/* Modo FULL-WIDTH: rompe contenedores estrechos del tema de forma segura */
 .srwp-slider.srwp-layout-fullwidth {
-  width: 100%;
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
 }
 
+/* Modo FULL-SCREEN: pantalla completa con soporte de contenedores offset (header) */
 .srwp-slider.srwp-layout-fullscreen {
-  width: 100%;
-  min-height: 100vh;
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  min-height: var(--srwp-fs-height);
 }
 
 .srwp-viewport {
@@ -35,7 +45,7 @@
 }
 
 .srwp-layout-fullscreen .srwp-viewport {
-  height: 100vh;
+  height: var(--srwp-fs-height);
 }
 
 .srwp-slide {
@@ -63,6 +73,16 @@
   z-index: 2;
 }
 
+.srwp-bg-kenburns {
+  position: absolute;
+  inset: -6%;
+  background-size: cover;
+  background-position: center;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .srwp-bg-video {
   position: absolute;
   inset: 0;
@@ -87,6 +107,8 @@
   transform-origin: center center;
   flex-shrink: 0;
   z-index: 2;
+  transform-style: preserve-3d;
+  transition: transform 0.12s ease-out;
 }
 
 .srwp-layer {
@@ -101,6 +123,8 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, color 0.25s ease,
+    border-color 0.25s ease, box-shadow 0.25s ease, filter 0.25s ease;
 }
 
 .srwp-layer-btn {
@@ -109,11 +133,11 @@
   justify-content: center;
   text-decoration: none;
   cursor: pointer;
-  transition: filter 0.2s ease, transform 0.2s ease;
 }
 
-.srwp-layer-btn:hover {
-  filter: brightness(1.08);
+.srwp-btn-icon {
+  flex-shrink: 0;
+  display: inline-block;
 }
 
 .srwp-layer-media {
@@ -121,7 +145,7 @@
   object-fit: cover;
 }
 
-/* Flechas de navegación */
+/* Flechas de navegación + estilos PRO */
 .srwp-nav-arrow {
   position: absolute;
   top: 50%;
@@ -140,11 +164,31 @@
   justify-content: center;
   cursor: pointer;
   backdrop-filter: blur(6px);
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.srwp-arrows-minimal .srwp-nav-arrow {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  font-size: 36px;
+}
+
+.srwp-arrows-solid .srwp-nav-arrow {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #ffffff;
+}
+
+.srwp-arrows-neon .srwp-nav-arrow {
+  background: rgba(15, 23, 42, 0.8);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
 }
 
 .srwp-nav-arrow:hover {
-  background: rgba(15, 23, 42, 0.85);
+  transform: translateY(-50%) scale(1.08);
 }
 
 .srwp-nav-prev {
@@ -155,7 +199,7 @@
   right: 18px;
 }
 
-/* Bullets */
+/* Bullets + estilos PRO */
 .srwp-bullets {
   position: absolute;
   bottom: 18px;
@@ -177,8 +221,24 @@
   transition: width 0.25s ease, background 0.25s ease;
 }
 
-.srwp-bullet.is-active {
+.srwp-bullets-pill .srwp-bullet.is-active {
   width: 26px;
+  background: #38bdf8;
+}
+
+.srwp-bullets-dots .srwp-bullet.is-active {
+  background: #ffffff;
+  transform: scale(1.25);
+}
+
+.srwp-bullets-line .srwp-bullet {
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.srwp-bullets-line .srwp-bullet.is-active {
+  width: 38px;
   background: #38bdf8;
 }
 
@@ -199,7 +259,6 @@
   background: #38bdf8;
 }
 
-/* Accesibilidad: reducir movimiento */
 @media (prefers-reduced-motion: reduce) {
   .srwp-slider * {
     animation-duration: 0.01ms !important;

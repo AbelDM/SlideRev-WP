@@ -1,33 +1,39 @@
 # SlideRevWP
 
-Constructor visual profesional de **sliders, carruseles, hero sections y animaciones dinámicas** para WordPress, inspirado en la arquitectura y experiencia de **Slider Revolution (v7.x)**, con un motor frontend ligero en **Vanilla JS + Web Animations API** (sin dependencia de jQuery).
+Constructor visual PRO de **sliders, carruseles, hero sections y animaciones dinámicas** para WordPress, inspirado en la potencia de **Slider Revolution (v7.x)** pero diseñado desde cero con una arquitectura moderna, limpia y ultra ligera (**Vanilla JS + Web Animations API**, cero jQuery).
 
 - **Autor:** Abel Daza
 - **Soporte / Contacto:** [WhatsApp +51 994447715](https://wa.me/51994447715)
-- **Versión actual:** `1.0.0`
+- **Versión actual:** `1.1.0`
 - **Requisitos:** WordPress `6.4+` · PHP `8.2+`
 - **Licencia:** GPL-2.0-or-later
 
 ---
 
-## Características principales
+## Novedades y Funciones PRO (v1.1.0)
 
-- **Arquitectura OOP + PSR-4 nativo:** Código modular bajo el namespace `SlideRevWP\` sin necesidad de ejecutar `composer install` en producción.
-- **Tablas personalizadas de alto rendimiento:** Crea `{$wpdb->prefix}srwp_sliders` y `{$wpdb->prefix}srwp_slides` mediante `dbDelta()` con consultas 100% preparadas (`$wpdb->prepare()`).
-- **Editor Visual SPA (React 18 + TypeScript + Zustand):**
-  - Panel de capas (`text`, `image`, `button`, `video`, `shape`) con integración nativa con la Biblioteca de Medios de WordPress.
-  - Vista previa responsive en 4 breakpoints (`Desktop`, `Laptop`, `Tablet`, `Mobile`) con arrastre directo en el lienzo.
-  - Línea de tiempo (timeline) por keyframes y propiedades de entrada, salida y loop.
-- **Motor Frontend sin jQuery:**
-  - Carga condicional de CSS y JS únicamente en páginas donde existe un slider activo.
-  - Animaciones aceleradas por GPU usando **Web Animations API**, escalado proporcional con `ResizeObserver`, `IntersectionObserver`, gestos táctiles y soporte de `prefers-reduced-motion`.
-- **Integración nativa con constructores:**
-  - **Shortcode:** `[sliderevwp alias="hero-demo"]`
-  - **Gutenberg:** Bloque nativo `sliderevwp/slider` con selector dinámico.
-  - **WPBakery Page Builder:** Elemento nativo **SlideRevWP** (`sliderevwp_vc`) con selector dinámico, alias manual, offset, clase CSS extra y pestaña *Design Options* (`css_editor`).
-- **Actualizaciones automáticas desde GitHub:**
-  - Integrado con [`AbelDM/wp-plugins-updates`](https://github.com/AbelDM/wp-plugins-updates) (`sliderevwp/info.json`) usando transients de WordPress y los filtros nativos (`pre_set_site_transient_update_plugins`, `plugins_api`, `upgrader_post_install`).
-  - Botón explícito **Buscar actualizaciones** en la lista de plugins y en el Dashboard de SlideRevWP.
+### 1. Opciones de Módulo General (`Auto`, `Full-Width`, `Full-Screen`)
+- **Auto:** Contenedor centrado que respeta el ancho máximo configurado en el breakpoint activo.
+- **Full-Width (`100vw`):** Rompe automáticamente contenedores estrechos del tema para cubrir de borde a borde sin desbordamiento.
+- **Full-Screen (`100dvh`):** Pantalla completa real con **Contenedores Offset** (ej. `#masthead, .site-header`) y **Offset adicional** (`px` o `%`) para descontar dinámicamente la altura del header en tiempo real.
+- Control completo de **Tipo de Módulo** (`Hero Scene`, `Slider Estándar`, `Carrusel`), alturas mínimas/máximas, dimensiones por breakpoint (`Desktop`, `Laptop`, `Tablet`, `Mobile`), autoplay, loop, pausa al hover, estilos de flechas (`glass`, `minimal`, `solid`, `neon`), estilos de bullets (`pill`, `dots`, `line`) y CSS personalizado.
+
+### 2. Botones PRO con Links, Acciones Interactivas, Íconos SVG y Hover
+- **Enlaces y Acciones:** Configura una URL con destino (`_self` / `_blank`) o acciones interactivas integradas: `nextSlide`, `prevSlide`, `gotoSlide` (número de diapositiva) y `scrollBelow` (desplazamiento suave debajo del slider).
+- **18 Íconos SVG nativos integrados:** `arrow-right`, `arrow-left`, `chevron-right`, `play`, `download`, `external-link`, `sparkles`, `star`, `check`, `bolt`, `whatsapp`, `phone`, `mail`, `cart`, `rocket`, `heart`, `shield` — cero dependencias de fuentes externas, con posición (`left`, `right`, `only`), tamaño y espaciado configurables.
+- **Estados Hover personalizables:** Color de texto, fondo, borde, escala, elevación `translateY` y `box-shadow` generados de forma aislada por capa.
+
+### 3. Plantillas de Movimiento, Escenas PRO e Interacciones
+- **7 Plantillas de Movimiento (1 clic):** *Cinematic Reveal*, *Clip Reveal Editorial*, *Elastic Pop*, *3D Perspective Flip*, *Skew Kinetic Slide*, *Floating Glow* y *Pulse CTA Magnet*, además de **Cascada Automática** para escalonar la entrada de todas las capas.
+- **Plantillas de Escena completas:** *Hero SaaS Futurista* y *E-Commerce Oferta Destacada* listas para aplicar en 1 clic.
+- **Parallax 3D interactivo por mouse:** Profundidad independiente por capa (`0` a `10`) e inclinación 3D opcional del escenario (*3D Tilt*).
+- **Efecto Ken Burns:** Zoom + paneo cinemático acelerado por GPU en fondos de imagen.
+
+### 4. Ventajas técnicas frente a constructores tradicionales
+- **Cero jQuery + Web Animations API:** Motor frontend ligero (< 12 KB sin comprimir) con carga condicional (solo se encola en páginas donde existe un slider).
+- **Tablas personalizadas (`dbDelta`):** `{$wpdb->prefix}srwp_sliders` y `{$wpdb->prefix}srwp_slides` con consultas 100% preparadas (`$wpdb->prepare()`).
+- **Editor Visual SPA de productividad:** Historial **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), atajos de teclado (`Delete`, flechas 1px / `Shift+Flechas` 10px) y **Exportar / Importar JSON** vía REST API (`sliderevwp/v1`).
+- **Constructores soportados:** Shortcode `[sliderevwp alias="hero-demo"]`, bloque nativo de **Gutenberg** (`sliderevwp/slider`) y elemento nativo de **WPBakery Page Builder** (`sliderevwp_vc` con *Design Options*).
 
 ---
 
@@ -40,14 +46,15 @@ sliderevwp/
 ├── includes/
 │   ├── class-srwp-activator.php         # Activación, Multisite, migraciones y demo inicial
 │   ├── class-srwp-database.php          # Tablas personalizadas y CRUD con $wpdb->prepare()
+│   ├── class-srwp-icons.php             # Catálogo nativo de 18 íconos SVG vectoriales
 │   ├── class-srwp-admin-menu.php        # Menú WP Admin con SVG Base64 y Dashboard
 │   ├── class-srwp-updater.php           # Sistema de actualizaciones vía GitHub (info.json)
-│   ├── class-srwp-rest-api.php          # REST API (sliderevwp/v1)
-│   ├── class-srwp-shortcode.php         # Shortcode, bloque Gutenberg y carga condicional
+│   ├── class-srwp-rest-api.php          # REST API (sliderevwp/v1) + Export/Import JSON
+│   ├── class-srwp-shortcode.php         # Shortcode, bloque Gutenberg, hover CSS y carga condicional
 │   └── class-srwp-wpbakery.php          # Integración nativa con WPBakery Page Builder
 ├── admin/                               # Editor Visual SPA (React 18 + TS + Zustand + Vite)
 ├── blocks/slider/                       # Bloque nativo de Gutenberg
-├── public/                              # Motor frontend Vanilla JS + CSS
+├── public/                              # Motor frontend Vanilla JS + CSS (WAAPI + Parallax + Ken Burns)
 ├── assets/images/sliderevwp-icon.svg    # Ícono vectorial de marca
 └── languages/sliderevwp.pot             # Plantilla de traducciones i18n
 ```
@@ -56,16 +63,15 @@ sliderevwp/
 
 ## Instalación
 
-1. Descarga el paquete instalable `sliderevwp-1.0.0.zip` desde el repositorio de actualizaciones:
-   [`https://raw.githubusercontent.com/AbelDM/wp-plugins-updates/main/sliderevwp/sliderevwp-1.0.0.zip`](https://raw.githubusercontent.com/AbelDM/wp-plugins-updates/main/sliderevwp/sliderevwp-1.0.0.zip)
-2. En tu panel de WordPress ve a **Plugins → Añadir nuevo → Subir plugin**, selecciona el ZIP y actívalo.
-3. Al activarse se crea automáticamente un slider de ejemplo (`hero-demo`) listo para probar con `[sliderevwp alias="hero-demo"]`.
+1. Descarga el paquete instalable más reciente:
+   - **GitHub Releases:** [https://github.com/AbelDM/SlideRev-WP/releases/latest](https://github.com/AbelDM/SlideRev-WP/releases/latest)
+   - **Paquete directo v1.1.0:** [`sliderevwp-1.1.0.zip`](https://raw.githubusercontent.com/AbelDM/wp-plugins-updates/main/sliderevwp/sliderevwp-1.1.0.zip)
+2. En WordPress ve a **Plugins → Añadir nuevo → Subir plugin**, selecciona el ZIP y actívalo.
+3. Prueba el slider de demostración con `[sliderevwp alias="hero-demo"]`, el bloque **SlideRevWP Slider** en Gutenberg o el elemento **SlideRevWP** en WPBakery.
 
 ---
 
 ## Desarrollo del Editor Visual (React SPA)
-
-Para modificar o recompilar el bundle del Editor Visual (`admin/build/editor.js` y `admin/build/editor.css`):
 
 ```bash
 cd admin
@@ -77,18 +83,13 @@ npm run build
 
 ## Sistema de Actualizaciones Automáticas
 
-El plugin consulta periódicamente (con caché por transient de 12 horas) el manifiesto público:
+El plugin consulta el manifiesto público en [`AbelDM/wp-plugins-updates`](https://github.com/AbelDM/wp-plugins-updates):
 
 ```text
 https://raw.githubusercontent.com/AbelDM/wp-plugins-updates/main/sliderevwp/info.json
 ```
 
-Para publicar una nueva versión:
-
-1. Actualiza la constante `SRWP_VERSION` y la cabecera `Version:` en `sliderevwp.php`.
-2. Compila el editor (`cd admin && npm run build`) y genera `sliderevwp-X.Y.Z.zip` con la carpeta raíz `sliderevwp/`.
-3. Sube `sliderevwp-X.Y.Z.zip` y el `info.json` actualizado a la carpeta `sliderevwp/` del repositorio [`AbelDM/wp-plugins-updates`](https://github.com/AbelDM/wp-plugins-updates).
-4. En WordPress, haz clic en **Buscar actualizaciones** desde *Plugins* o desde el *Dashboard de SlideRevWP* para aplicar la nueva versión con un clic.
+Desde WordPress puedes hacer clic en **Buscar actualizaciones** (en la lista de plugins o en el Dashboard de SlideRevWP) para limpiar la caché y aplicar nuevas versiones con un clic.
 
 ---
 

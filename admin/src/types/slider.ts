@@ -1,21 +1,57 @@
 /**
- * Definiciones de tipos TypeScript para el Editor Visual de SlideRevWP.
- * Mantienen paridad 1:1 con el esquema JSON de `class-srwp-database.php` y `class-srwp-rest-api.php`.
+ * Definiciones de tipos TypeScript v1.1.0 para el Editor Visual PRO de SlideRevWP.
  */
 
 export type Breakpoint = 'desktop' | 'laptop' | 'tablet' | 'mobile';
-
+export type LayoutMode = 'auto' | 'fullwidth' | 'fullscreen';
+export type ModuleType = 'standard' | 'carousel' | 'hero';
 export type LayerType = 'text' | 'image' | 'button' | 'video' | 'shape';
 
-export type AnimationInType = 'fadeIn' | 'fadeUp' | 'fadeDown' | 'slideLeft' | 'slideRight' | 'zoomIn' | 'blurIn';
+export type AnimationInType =
+  | 'fadeIn'
+  | 'fadeUp'
+  | 'fadeDown'
+  | 'slideLeft'
+  | 'slideRight'
+  | 'zoomIn'
+  | 'blurIn'
+  | 'clipReveal'
+  | 'flip3d'
+  | 'skewSlide'
+  | 'elasticPop';
+
 export type AnimationOutType = 'fadeOut' | 'fadeDownOut' | 'zoomOut';
-export type AnimationLoopType = 'none' | 'float' | 'pulse' | 'swing';
+export type AnimationLoopType = 'none' | 'float' | 'pulse' | 'swing' | 'glow';
+
+export type LayerActionType = 'link' | 'nextSlide' | 'prevSlide' | 'gotoSlide' | 'scrollBelow' | 'none';
 
 export interface LayerRect {
   x: number;
   y: number;
   w: number;
   h: number;
+}
+
+export interface LayerIconConfig {
+  name: string;
+  position: 'left' | 'right' | 'only';
+  size: number;
+  gap: number;
+}
+
+export interface LayerActionConfig {
+  type: LayerActionType;
+  slideTarget?: number;
+}
+
+export interface LayerHoverConfig {
+  enabled: boolean;
+  background?: string;
+  color?: string;
+  borderColor?: string;
+  scale?: number;
+  translateY?: number;
+  shadow?: string;
 }
 
 export interface LayerAnimations {
@@ -43,12 +79,26 @@ export interface SlideLayer {
   src?: string;
   href?: string;
   target?: '_self' | '_blank';
+  rel?: string;
+  icon?: LayerIconConfig;
+  action?: LayerActionConfig;
+  hover?: LayerHoverConfig;
+  parallaxDepth?: number;
   visible?: boolean;
   locked?: boolean;
   zIndex?: number;
   position: Partial<Record<Breakpoint, LayerRect>> & { desktop: LayerRect };
   styles: Record<string, string>;
   animations: LayerAnimations;
+}
+
+export interface KenBurnsConfig {
+  enabled: boolean;
+  scaleStart: number;
+  scaleEnd: number;
+  panX: number;
+  panY: number;
+  duration: number;
 }
 
 export interface SlideParams {
@@ -66,6 +116,7 @@ export interface SlideParams {
     imageUrl: string;
     videoUrl: string;
     overlay: string;
+    kenBurns?: KenBurnsConfig;
   };
 }
 
@@ -78,16 +129,36 @@ export interface Slide {
   static_styles: string;
 }
 
+export interface SliderSizing {
+  minHeight: number;
+  maxHeight: number;
+  fullScreenOffset: string;
+  offsetContainers: string;
+  respectRatio: boolean;
+  overflowHidden: boolean;
+}
+
+export interface SliderParallax {
+  enabled: boolean;
+  type: 'off' | 'mouse' | 'scroll' | 'mouse+scroll';
+  intensity: number;
+  tilt3d: boolean;
+}
+
 export interface SliderParams {
-  type: 'standard' | 'carousel' | 'hero';
-  layout: 'auto' | 'fullwidth' | 'fullscreen';
+  type: ModuleType;
+  layout: LayoutMode;
+  sizing?: SliderSizing;
   autoplay: boolean;
   delay: number;
   loop: boolean;
+  parallax?: SliderParallax;
   breakpoints: Record<Breakpoint, { width: number; height: number }>;
   navigation: {
     arrows: boolean;
+    arrowsStyle?: 'glass' | 'minimal' | 'solid' | 'neon';
     bullets: boolean;
+    bulletsStyle?: 'pill' | 'dots' | 'line';
     progressBar: boolean;
     touchSwipe: boolean;
     keyboard: boolean;
